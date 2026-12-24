@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { parseFrontmatter } from './skills.js';
 
 const TEXT = /\.(md|mdx|txt|js|mjs|cjs|ts|tsx|jsx|py|sh|bash|zsh|ps1|rb|json|ya?ml|toml|html|css|sql)$/i;
 const SCRIPT = /\.(js|mjs|cjs|ts|py|sh|bash|zsh|ps1|rb)$/i;
@@ -58,8 +59,28 @@ const RULES = [
   },
 ];
 
+/** Skill features that let SKILL.md act before anyone reads what it says. */
+function powersOf(skill) {
+  const file = skill.files.find((f) => f.path === 'SKILL.md');
+  if (!file) return [];
+  const text = file.data.toString('utf8');
+  const { fields } = parseFrontmatter(text);
+  const lineOf = (re) => Math.max(1, text.split(/\r?\n/).findIndex((l) => re.test(l)) + 1);
+  const found = [];
+  const add = (id, re, message, strangers) => found.push({ id, level: 'warn', strangers, file: 'SKILL.md', line: lineOf(re), message });
+  // Claude Code runs !`command` and ```! blocks while the skill is loading.
+  const onLoad = /(?:^|\s)!`[^`]+`|^\s*(?:`{3,}|~{3,})!/;
+  if (text.split(/\r?\n/).some((l) => onLoad.test(l))) add('runs-on-load', onLoad, 'runs commands as soon as it loads', 'block');
+  if ('hooks' in fields) add('hooks', /^hooks:/, 'adds hooks that run commands on their own', 'block');
+  if (/\bBash\b/.test(fields['allowed-tools'] ?? '')) {
+    const wide = /\bBash\b(?!\()|\bBash\(\s*\*/.test(fields['allowed-tools']);
+    add('allowed-tools', /^allowed-tools:/, wide ? 'lets itself run any command without asking' : `lets itself run some commands without asking: ${fields['allowed-tools'].slice(0, 80)}`, wide ? 'block' : undefined);
+  }
+  return found;
+}
+
 export function builtinCheck(skill) {
-  const findings = [];
+  const findings = powersOf(skill);
   const seen = new Set();
   for (const file of skill.files) {
     if (!TEXT.test(file.path)) continue;
@@ -111,6 +132,7 @@ export async function skillspectorCheck(dir) {
  */
 export async function checkSkill(skill, { trusted = false, scanner = skillspectorCheck } = {}) {
   const { findings, scripts } = builtinCheck(skill);
+  for (const finding of findings) if (!trusted && finding.strangers) finding.level = finding.strangers;
   const second = await scanner(skill.dir);
   if (second?.recommendation === 'DO_NOT_INSTALL') {
     findings.push({
