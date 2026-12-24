@@ -1,0 +1,20 @@
+{
+  "name": "crewdraft",
+  "version": "0.1.0",
+  "description": "Skills try out. The best ones make your AI crew. Turn an idea into a tested Claude Code team.",
+  "type": "module",
+  "bin": { "crewdraft": "bin/crewdraft.js" },
+  "files": ["bin", "src", "catalog/catalog.json", "tasks"],
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "check:tasks": "node scripts/check-tasks.js",
+    "catalog": "node scripts/build-catalog.js"
+  },
+  "keywords": ["claude-code", "agent-skills", "subagents", "ai-agents", "benchmark", "hackathon", "cli"],
+  "author": "Debaditya Majumder (https://github.com/devspideyy)",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/devspideyy/crewdraft.git" },
+  "bugs": "https://github.com/devspideyy/crewdraft/issues",
+  "homepage": "https://github.com/devspideyy/crewdraft#readme"
+}
