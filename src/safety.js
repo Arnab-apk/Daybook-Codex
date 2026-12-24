@@ -1,10 +1,10 @@
 // Two layers. Built-in checks block clear attacks and are strict about being
 // sure. NVIDIA SkillSpector, when installed, gives a second opinion.
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { parseFrontmatter } from './skills.js';
+import { cacheDir, parseFrontmatter } from './skills.js';
 
 const TEXT = /\.(md|mdx|txt|js|mjs|cjs|ts|tsx|jsx|py|sh|bash|zsh|ps1|rb|json|ya?ml|toml|html|css|sql)$/i;
 const SCRIPT = /\.(js|mjs|cjs|ts|py|sh|bash|zsh|ps1|rb)$/i;
@@ -107,18 +107,37 @@ export function builtinCheck(skill) {
   return { findings, scripts };
 }
 
+const SCAN_DAYS = 30;
+const SCAN_SECONDS = 45;
+
 /** Returns null when SkillSpector is not installed or cannot finish. */
-export async function skillspectorCheck(dir) {
+export async function skillspectorCheck(skill) {
+  // A scan takes seconds and the same files give the same answer.
+  const saved = path.join(cacheDir(), 'scans', `${skill.sha256}.json`);
+  try {
+    if (Date.now() - (await stat(saved)).mtimeMs < SCAN_DAYS * 864e5) return JSON.parse(await readFile(saved, 'utf8'));
+  } catch {
+    // Not scanned yet.
+  }
   const work = await mkdtemp(path.join(tmpdir(), 'crewdraft-scan-'));
   const report = path.join(work, 'report.json');
   try {
     // Exit code 1 means "found something", so the report decides, not the code.
-    await new Promise((resolve) => {
-      execFile('skillspector', ['scan', dir, '--no-llm', '--format', 'json', '--output', report], { timeout: 120_000 }, resolve);
+    const error = await new Promise((resolve) => {
+      execFile('skillspector', ['scan', skill.dir, '--no-llm', '--format', 'json', '--output', report], { timeout: SCAN_SECONDS * 1000 }, resolve);
     });
-    const risk = JSON.parse(await readFile(report, 'utf8')).risk_assessment;
-    if (typeof risk?.score !== 'number') return null;
-    return { score: risk.score, severity: String(risk.severity), recommendation: String(risk.recommendation) };
+    if (error?.code === 'ENOENT') return null;
+    let result = null;
+    // A very large skill can run out of time. Remember that too, or every
+    // scout would wait for it again.
+    if (!error?.killed) {
+      const risk = JSON.parse(await readFile(report, 'utf8')).risk_assessment;
+      if (typeof risk?.score !== 'number') return null;
+      result = { score: risk.score, severity: String(risk.severity), recommendation: String(risk.recommendation) };
+    }
+    await mkdir(path.dirname(saved), { recursive: true });
+    await writeFile(saved, JSON.stringify(result));
+    return result;
   } catch {
     return null;
   } finally {
@@ -130,17 +149,17 @@ export async function skillspectorCheck(dir) {
  * trusted = hand-picked in our catalog. SkillSpector's fast mode is noisy (it
  * flags the official Supabase skill), so there it warns instead of blocking.
  */
-export async function checkSkill(skill, { trusted = false, scanner = skillspectorCheck } = {}) {
+export async function checkSkill(skill, { trusted = false, reviewed, scanner = skillspectorCheck } = {}) {
   const { findings, scripts } = builtinCheck(skill);
   for (const finding of findings) if (!trusted && finding.strangers) finding.level = finding.strangers;
-  const second = await scanner(skill.dir);
+  const second = await scanner(skill);
   if (second?.recommendation === 'DO_NOT_INSTALL') {
     findings.push({
       id: 'skillspector',
       level: trusted ? 'warn' : 'block',
       file: 'SKILL.md',
       line: 1,
-      message: `SkillSpector says do not install (risk ${second.score}/100)`,
+      message: reviewed ? `SkillSpector risk ${second.score}/100. We checked those lines: ${reviewed}` : `SkillSpector says do not install (risk ${second.score}/100)`,
     });
   }
   return { ok: !findings.some((f) => f.level === 'block'), findings, scripts, skillspector: second };

@@ -19,7 +19,8 @@ for (const source of sources) {
   const { findings } = builtinCheck(skill);
   const blocked = findings.find((f) => f.level === 'block');
   if (blocked) throw new Error(`${skill.name}: ${blocked.message} (${blocked.file}:${blocked.line})`);
-  const second = await skillspectorCheck(skill.dir);
+  const second = await skillspectorCheck(skill);
+  if (second?.recommendation === 'DO_NOT_INSTALL' && !source.reviewed) throw new Error(`${skill.name}: SkillSpector flagged it (${second.score}/100). Read those lines, then add a "reviewed" note to sources.json.`);
   const id = `${source.repo}/${skill.name}`;
   if (skills.some((s) => s.id === id)) throw new Error(`Duplicate skill ${id}`);
   skills.push({
@@ -32,7 +33,9 @@ for (const source of sources) {
     tokens: skill.tokens,
     covers: source.covers,
     stacks: source.stacks ?? [],
+    weight: source.weight ?? 0,
     why: source.why,
+    ...(source.reviewed && { reviewed: source.reviewed }),
     description: skill.description,
   });
   console.log(`${id}  ${skill.tokens} tokens${findings.length ? `  warnings: ${findings.map((f) => f.id).join(', ')}` : ''}${second ? `  SkillSpector ${second.score}/100` : ''}`);
