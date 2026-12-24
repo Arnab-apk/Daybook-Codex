@@ -1,0 +1,27 @@
+{
+  "note": "Hand-picked skills. Run `npm run catalog` after editing: it pins each repo to its latest commit and fills in names, sizes and fingerprints. The first need in `covers` is the main one. `stacks` means the skill only helps when the project uses one of them.",
+  "skills": [
+    { "repo": "anthropics/skills", "path": "skills/frontend-design", "covers": ["ui"], "why": "pushes for a distinctive look instead of a template" },
+    { "repo": "addyosmani/agent-skills", "path": "skills/frontend-ui-engineering", "covers": ["ui"], "why": "covers layout, states and accessibility together" },
+    { "repo": "vercel-labs/agent-skills", "path": "skills/web-design-guidelines", "covers": ["ui"], "why": "checks screens against Vercel's interface rules" },
+    { "repo": "vercel-labs/agent-skills", "path": "skills/react-best-practices", "covers": ["ui"], "stacks": ["react"], "why": "keeps React and Next.js pages fast" },
+    { "repo": "shadcn-ui/ui", "path": "skills/shadcn", "covers": ["ui"], "stacks": ["nextjs"], "why": "builds screens from ready-made components" },
+    { "repo": "vercel-labs/agent-skills", "path": "skills/react-native-skills", "covers": ["mobile", "ui"], "stacks": ["expo"], "why": "knows what makes React Native lists and animations slow" },
+    { "repo": "supabase/agent-skills", "path": "skills/supabase-postgres-best-practices", "covers": ["data"], "stacks": ["postgres"], "why": "Postgres rules written by the Supabase team" },
+    { "repo": "supabase/agent-skills", "path": "skills/supabase", "covers": ["auth", "realtime", "data"], "stacks": ["supabase"], "why": "covers Supabase logins, access rules and live updates" },
+    { "repo": "addyosmani/agent-skills", "path": "skills/api-and-interface-design", "covers": ["api"], "why": "plans errors, limits and paging before coding" },
+    { "repo": "mattpocock/skills", "path": "skills/engineering/codebase-design", "covers": ["api"], "why": "keeps modules small on the outside and deep inside" },
+    { "repo": "addyosmani/agent-skills", "path": "skills/security-and-hardening", "covers": ["security", "auth", "payments"], "why": "treats every outside input as hostile" },
+    { "repo": "vercel/ai", "path": "skills/ai-sdk", "covers": ["ai"], "stacks": ["node", "react", "nextjs"], "why": "up-to-date guide to the AI SDK" },
+    { "repo": "anthropics/skills", "path": "skills/claude-api", "covers": ["ai"], "why": "complete Claude API guide, but very long" },
+    { "repo": "obra/superpowers", "path": "skills/test-driven-development", "covers": ["testing"], "why": "insists on a failing test first" },
+    { "repo": "mattpocock/skills", "path": "skills/engineering/tdd", "covers": ["testing"], "why": "short test-first loop" },
+    { "repo": "addyosmani/agent-skills", "path": "skills/test-driven-development", "covers": ["testing"], "why": "test-first with a guide to which kind of test to write" },
+    { "repo": "anthropics/skills", "path": "skills/webapp-testing", "covers": ["testing"], "stacks": ["react"], "why": "tests real pages in a browser with Playwright" },
+    { "repo": "obra/superpowers", "path": "skills/systematic-debugging", "covers": ["debugging"], "why": "finds the root cause before fixing" },
+    { "repo": "mattpocock/skills", "path": "skills/engineering/diagnosing-bugs", "covers": ["debugging"], "why": "builds a fast repeatable check for the bug first" },
+    { "repo": "addyosmani/agent-skills", "path": "skills/debugging-and-error-recovery", "covers": ["debugging"], "why": "step-by-step triage for errors and broken builds" },
+    { "repo": "vercel-labs/agent-skills", "path": "skills/deploy-to-vercel", "covers": ["deploy"], "stacks": ["vercel"], "why": "puts the app online on Vercel" },
+    { "repo": "addyosmani/agent-skills", "path": "skills/shipping-and-launch", "covers": ["deploy"], "why": "launch checklist with a way to roll back" }
+  ]
+}

@@ -1,0 +1,358 @@
+{
+  "version": 1,
+  "skills": [
+    {
+      "id": "anthropics/skills/frontend-design",
+      "name": "frontend-design",
+      "repo": "anthropics/skills",
+      "path": "skills/frontend-design",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "sha256": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "tokens": 2341,
+      "covers": [
+        "ui"
+      ],
+      "stacks": [],
+      "why": "pushes for a distinctive look instead of a template",
+      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults."
+    },
+    {
+      "id": "addyosmani/agent-skills/frontend-ui-engineering",
+      "name": "frontend-ui-engineering",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/frontend-ui-engineering",
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "sha256": "90c4d59a0688d95873431aa6ed2c4b428578ee5923e4c8061a4afa11c80e2ee6",
+      "tokens": 3194,
+      "covers": [
+        "ui"
+      ],
+      "stacks": [],
+      "why": "covers layout, states and accessibility together",
+      "description": "Builds production-quality, accessible, responsive user-facing UIs. Use when building or modifying interfaces and pages, creating components, implementing layouts, meeting WCAG accessibility requirements, managing state, or when the output needs to look and feel production-quality rather than AI-generated."
+    },
+    {
+      "id": "vercel-labs/agent-skills/web-design-guidelines",
+      "name": "web-design-guidelines",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/web-design-guidelines",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "sha256": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "tokens": 520,
+      "covers": [
+        "ui"
+      ],
+      "stacks": [],
+      "why": "checks screens against Vercel's interface rules",
+      "description": "Review UI code for Web Interface Guidelines compliance. Use when asked to \"review my UI\", \"check accessibility\", \"audit design\", \"review UX\", or \"check my site against best practices\"."
+    },
+    {
+      "id": "vercel-labs/agent-skills/vercel-react-best-practices",
+      "name": "vercel-react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/react-best-practices",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "sha256": "760bfc265820590234a26a3df677cfde98e7da77d2b745202ced2cd9056fd837",
+      "tokens": 1814,
+      "covers": [
+        "ui"
+      ],
+      "stacks": [
+        "react"
+      ],
+      "why": "keeps React and Next.js pages fast",
+      "description": "React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React components, Next.js pages, data fetching, bundle optimization, or performance improvements."
+    },
+    {
+      "id": "shadcn-ui/ui/shadcn",
+      "name": "shadcn",
+      "repo": "shadcn-ui/ui",
+      "path": "skills/shadcn",
+      "commit": "3f0c4acdb926c227e3d39f500802815f8de261c3",
+      "sha256": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
+      "tokens": 5552,
+      "covers": [
+        "ui"
+      ],
+      "stacks": [
+        "nextjs"
+      ],
+      "why": "builds screens from ready-made components",
+      "description": "Manages shadcn components and projects — adding, searching, fixing, debugging, styling, and composing UI, including chat interfaces. Provides project context, component docs, and usage examples. Applies when working with shadcn/ui, component registries, presets, --preset codes, or any project with a components.json file. Also triggers for \"shadcn init\", \"create an app with --preset\", \"switch to --preset\", and for building a design system or applying a DESIGN.md or brand spec to shadcn/ui, including with UI SDK (`--base ui-sdk`)."
+    },
+    {
+      "id": "vercel-labs/agent-skills/vercel-react-native-skills",
+      "name": "vercel-react-native-skills",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/react-native-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "sha256": "1e1f59fe8d0017823d82e67b77769f9ad098515901e0d5fe196b0c5ec6a18c38",
+      "tokens": 1111,
+      "covers": [
+        "mobile",
+        "ui"
+      ],
+      "stacks": [
+        "expo"
+      ],
+      "why": "knows what makes React Native lists and animations slow",
+      "description": "React Native and Expo best practices for building performant mobile apps. Use when building React Native components, optimizing list performance, implementing animations, or working with native modules. Triggers on tasks involving React Native, Expo, mobile performance, or native platform APIs."
+    },
+    {
+      "id": "supabase/agent-skills/supabase-postgres-best-practices",
+      "name": "supabase-postgres-best-practices",
+      "repo": "supabase/agent-skills",
+      "path": "skills/supabase-postgres-best-practices",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "sha256": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
+      "tokens": 808,
+      "covers": [
+        "data"
+      ],
+      "stacks": [
+        "postgres"
+      ],
+      "why": "Postgres rules written by the Supabase team",
+      "description": "Postgres best practices maintained by Supabase, for Postgres running anywhere. Load this skill BEFORE writing or changing anything that lives in a Postgres database: creating or altering tables and columns (including choosing column types), schema design, migrations and declarative schema files, RLS policies and the tests that verify them, indexes, triggers, database functions, queues and scheduled jobs (pg_cron, pgmq), vector/semantic search (pgvector), and restoring dumps (pg_restore) or importing data. Also load it when diagnosing slow queries, high CPU, timeouts, EXPLAIN plans, connection exhaustion, locking, bloat, or rows visible to the wrong user or tenant. This is not just a performance guide — schema, migration, security, and SQL authoring tasks need these rules too, even for a one-column change or a single query."
+    },
+    {
+      "id": "supabase/agent-skills/supabase",
+      "name": "supabase",
+      "repo": "supabase/agent-skills",
+      "path": "skills/supabase",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "sha256": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
+      "tokens": 3568,
+      "covers": [
+        "auth",
+        "realtime",
+        "data"
+      ],
+      "stacks": [
+        "supabase"
+      ],
+      "why": "covers Supabase logins, access rules and live updates",
+      "description": "Use when doing ANY task involving Supabase. Triggers: Supabase products (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues); client libraries and SSR integrations (supabase-js, @supabase/ssr) in Next.js, React, SvelteKit, Astro, Remix; auth issues (login, logout, sessions, JWT, cookies, getSession, getUser, getClaims, RLS); Supabase CLI or MCP server; schema changes, migrations, declarative schemas, security audits, Postgres extensions (pg_graphql, pg_cron, pg_vector); debugging and troubleshooting errors or unexpected behavior on Supabase projects (HTTP errors, Postgres errors, RLS surprises, permission denied, schema cache issues, timeouts, Edge Function crashes, Realtime drops, Storage failures) and reading or querying logs (Logs Explorer, ClickHouse)."
+    },
+    {
+      "id": "addyosmani/agent-skills/api-and-interface-design",
+      "name": "api-and-interface-design",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/api-and-interface-design",
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "sha256": "c7c4f1a3e1a52426e7f6c539f170fd4e285948f179cb784c4e13ca4c10cba200",
+      "tokens": 3792,
+      "covers": [
+        "api"
+      ],
+      "stacks": [],
+      "why": "plans errors, limits and paging before coding",
+      "description": "Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST or GraphQL endpoints, defining type contracts between modules, or establishing boundaries between frontend and backend."
+    },
+    {
+      "id": "mattpocock/skills/codebase-design",
+      "name": "codebase-design",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/codebase-design",
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "sha256": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
+      "tokens": 1517,
+      "covers": [
+        "api"
+      ],
+      "stacks": [],
+      "why": "keeps modules small on the outside and deep inside",
+      "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary."
+    },
+    {
+      "id": "addyosmani/agent-skills/security-and-hardening",
+      "name": "security-and-hardening",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/security-and-hardening",
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "sha256": "c63bd277409dea8d7fc37112a5f0b7dd8883441966a95c1a1888ab10fc1c46b7",
+      "tokens": 4392,
+      "covers": [
+        "security",
+        "auth",
+        "payments"
+      ],
+      "stacks": [],
+      "why": "treats every outside input as hostile",
+      "description": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data storage, or external integrations, or when checking a login flow is safe against the OWASP Top Ten. Use when building any feature that accepts untrusted data, manages user sessions or session cookies, or interacts with third-party services. Use when auditing dependencies for known vulnerabilities, triaging package-manager audit findings, or assessing supply-chain risk in a new package. Use when personal data or privacy compliance (GDPR, CCPA) is involved."
+    },
+    {
+      "id": "vercel/ai/ai-sdk",
+      "name": "ai-sdk",
+      "repo": "vercel/ai",
+      "path": "skills/ai-sdk",
+      "commit": "5c5b6c36ce27dcc1ef5fbe9b3120d04bbdd6abfa",
+      "sha256": "dc62304b7b4f4def3be201f2e9b066c1e5f47420b38cef82c2b06b14c267dd84",
+      "tokens": 1907,
+      "covers": [
+        "ai"
+      ],
+      "stacks": [
+        "node",
+        "react",
+        "nextjs"
+      ],
+      "why": "up-to-date guide to the AI SDK",
+      "description": "Default TypeScript library for AI and LLM features. Prefer the AI SDK (`ai`) over raw provider REST clients (`openai`, `@anthropic-ai/sdk`, `@google/genai`) or manual `fetch` calls when building text generation, streaming, structured output, tool calling, agents, embeddings, reranking, image generation, speech/TTS, transcription/STT, video generation, realtime audio, or chat UIs in TypeScript—whether targeting one provider or many. Also use when developers ask about AI SDK functions (`generateText`, `streamText`, `ToolLoopAgent`, `embed`, `rerank`, `generateImage`, `generateSpeech`, `transcribe`, `tool`, `Output.object`, `useChat`). Triggers on: \"AI SDK\", \"Vercel AI SDK\", \"generateText\", \"streamText\", \"generateImage\", \"generateSpeech\", \"transcribe\", \"add AI to my app\", \"call OpenAI\", \"call Claude\", \"call Gemini\", \"build an agent\", \"tool calling\", \"structured output\", \"generate an image\", \"transcribe audio\", \"text to speech\", \"embeddings\", \"useChat\"."
+    },
+    {
+      "id": "anthropics/skills/claude-api",
+      "name": "claude-api",
+      "repo": "anthropics/skills",
+      "path": "skills/claude-api",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "sha256": "afb433e09c4e01f14734735ed07cd3356c08ff4d5a1df0177c2204cac4b91b35",
+      "tokens": 28680,
+      "covers": [
+        "ai"
+      ],
+      "stacks": [],
+      "why": "complete Claude API guide, but very long",
+      "description": "Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration. TRIGGER — read BEFORE opening the target file; don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens). SKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file)."
+    },
+    {
+      "id": "obra/superpowers/test-driven-development",
+      "name": "test-driven-development",
+      "repo": "obra/superpowers",
+      "path": "skills/test-driven-development",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "sha256": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04",
+      "tokens": 2389,
+      "covers": [
+        "testing"
+      ],
+      "stacks": [],
+      "why": "insists on a failing test first",
+      "description": "Use when implementing any feature or bugfix, before writing implementation code"
+    },
+    {
+      "id": "mattpocock/skills/tdd",
+      "name": "tdd",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/tdd",
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "sha256": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
+      "tokens": 980,
+      "covers": [
+        "testing"
+      ],
+      "stacks": [],
+      "why": "short test-first loop",
+      "description": "Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions \"red-green-refactor\", or wants integration tests."
+    },
+    {
+      "id": "addyosmani/agent-skills/test-driven-development",
+      "name": "test-driven-development",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/test-driven-development",
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "sha256": "638503f5e035f15f4828a49a3fa4b1441f053e165392e76df547cb0ac8c24438",
+      "tokens": 4293,
+      "covers": [
+        "testing"
+      ],
+      "stacks": [],
+      "why": "test-first with a guide to which kind of test to write",
+      "description": "Drives development with tests using the red-green-refactor loop. Use when implementing any logic, fixing any bug, or changing any behavior. Use when you need to prove that code works, when a bug report arrives, or when you're about to modify existing functionality. Use when asked to add tests to a function, fix a bug in it or change its behavior, even when the code is pasted inline, the request does not mention tests and the answer looks obvious from reading it. The skill writes the failing test first and changes the function second, never the change alone."
+    },
+    {
+      "id": "anthropics/skills/webapp-testing",
+      "name": "webapp-testing",
+      "repo": "anthropics/skills",
+      "path": "skills/webapp-testing",
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "sha256": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d",
+      "tokens": 966,
+      "covers": [
+        "testing"
+      ],
+      "stacks": [
+        "react"
+      ],
+      "why": "tests real pages in a browser with Playwright",
+      "description": "Toolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs."
+    },
+    {
+      "id": "obra/superpowers/systematic-debugging",
+      "name": "systematic-debugging",
+      "repo": "obra/superpowers",
+      "path": "skills/systematic-debugging",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "sha256": "14693affd1af7c3c480d49856f25f3315dd19c418d9ec554da4890f533825153",
+      "tokens": 2378,
+      "covers": [
+        "debugging"
+      ],
+      "stacks": [],
+      "why": "finds the root cause before fixing",
+      "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes"
+    },
+    {
+      "id": "mattpocock/skills/diagnosing-bugs",
+      "name": "diagnosing-bugs",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/diagnosing-bugs",
+      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "sha256": "87c78ae966e591f9ceb177789cc5cc9de69277cd26679ffd36ca5300f430d513",
+      "tokens": 2166,
+      "covers": [
+        "debugging"
+      ],
+      "stacks": [],
+      "why": "builds a fast repeatable check for the bug first",
+      "description": "Diagnosis loop for hard bugs and performance regressions. Use when the user says \"diagnose\"/\"debug this\", or reports something broken/throwing/failing/slow."
+    },
+    {
+      "id": "addyosmani/agent-skills/debugging-and-error-recovery",
+      "name": "debugging-and-error-recovery",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/debugging-and-error-recovery",
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "sha256": "d01444d8e77e23ad4b9a390d77f24c039f5441e1f3d18baedbda8fce54994269",
+      "tokens": 2738,
+      "covers": [
+        "debugging"
+      ],
+      "stacks": [],
+      "why": "step-by-step triage for errors and broken builds",
+      "description": "Guides systematic root-cause debugging. Use when tests fail, builds break, something that worked yesterday broke, behavior doesn't match expectations, or you encounter any unexpected error. Use when you need to figure out what broke and why — a systematic approach to finding and fixing the root cause rather than guessing. Use when asked what broke, why a test started failing, or why code throws, even when the diff, the function, or the stack trace is pasted inline and the cause looks obvious from reading it, so that the cause is named, the fix is minimal, and the reply says how to confirm it."
+    },
+    {
+      "id": "vercel-labs/agent-skills/deploy-to-vercel",
+      "name": "deploy-to-vercel",
+      "repo": "vercel-labs/agent-skills",
+      "path": "skills/deploy-to-vercel",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "sha256": "66b99dfa063b1c405155e9bffd99c04ca3e312e81b168d540b757bb194b7400a",
+      "tokens": 2422,
+      "covers": [
+        "deploy"
+      ],
+      "stacks": [
+        "vercel"
+      ],
+      "why": "puts the app online on Vercel",
+      "description": "Deploy applications and websites to Vercel. Use when the user requests deployment actions like \"deploy my app\", \"deploy and give me the link\", \"push this live\", or \"create a preview deployment\"."
+    },
+    {
+      "id": "addyosmani/agent-skills/shipping-and-launch",
+      "name": "shipping-and-launch",
+      "repo": "addyosmani/agent-skills",
+      "path": "skills/shipping-and-launch",
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "sha256": "2c9606fb7551871896280b9ab2fcc4349bfabeefd7284fe920dc788fcd026d59",
+      "tokens": 2880,
+      "covers": [
+        "deploy"
+      ],
+      "stacks": [],
+      "why": "launch checklist with a way to roll back",
+      "description": "Prepares production launches. Use when preparing to deploy to production, or when asking what needs to be in place before shipping. Use when you need a pre-launch checklist, when setting up monitoring, when planning a staged rollout, or when you need a rollback strategy."
+    }
+  ]
+}
