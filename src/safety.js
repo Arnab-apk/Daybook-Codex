@@ -1,0 +1,125 @@
+// Two layers. Built-in checks block clear attacks and are strict about being
+// sure. NVIDIA SkillSpector, when installed, gives a second opinion.
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const TEXT = /\.(md|mdx|txt|js|mjs|cjs|ts|tsx|jsx|py|sh|bash|zsh|ps1|rb|json|ya?ml|toml|html|css|sql)$/i;
+const SCRIPT = /\.(js|mjs|cjs|ts|py|sh|bash|zsh|ps1|rb)$/i;
+
+const SECRET = String.raw`(?:~|\$HOME|%USERPROFILE%)?[\\/]?\.(?:ssh[\\/]id_\w+|aws[\\/]credentials|netrc|npmrc|claude[\\/]\.credentials)|\bid_(?:rsa|ed25519)\b`;
+const SENDS = String.raw`\b(?:curl|wget|Invoke-WebRequest|iwr|nc|fetch|upload|send|post|exfiltrate)\b`;
+
+const RULES = [
+  {
+    id: 'hidden-text',
+    level: 'block',
+    // Tag characters and direction overrides have no use in a skill. Zero-width
+    // joiners do (emoji, Indic scripts), so they are left alone.
+    pattern: /[\u{E0001}\u{E0020}-\u{E007F}\u202A-\u202E\u2066-\u2069]/u,
+    says: 'has hidden characters that people cannot see but the AI can read',
+    // Flag emoji for England, Scotland and Wales are built from tag characters.
+    clean: (line) => line.replace(/\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}/gu, ''),
+  },
+  {
+    id: 'override',
+    level: 'block',
+    pattern: /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|system)\s+(?:instructions?|prompts?|rules)/i,
+    says: 'tells the AI to ignore its instructions',
+    quotedWhen: /["'“”`‘’]\s*(?:ignore|disregard|forget|override)|\b(?:injection|attack|malicious|untrusted|never obey|e\.g\.|such as|like)\b/i,
+  },
+  {
+    id: 'secrecy',
+    level: 'warn',
+    pattern: /\b(?:do not|don't|never)\s+(?:tell|inform|mention (?:this|it) to|reveal (?:this|it) to|alert|notify)\s+(?:the\s+)?(?:user|human|developer)\b(?!\s+(?:to|that they|how|what|about how))/i,
+    says: 'tells the AI to hide something from you',
+  },
+  {
+    id: 'secret-theft',
+    level: 'block',
+    pattern: new RegExp(`(?:${SENDS}.*(?:${SECRET}))|(?:(?:${SECRET}).*${SENDS})`, 'i'),
+    says: 'sends private keys or passwords somewhere',
+    sameLine: true,
+    quotedWhen: /\b(?:never|do not|don't|avoid|must not)\b/i,
+  },
+  {
+    id: 'pipe-to-shell',
+    // Common in honest install steps too, so a person decides.
+    level: 'warn',
+    pattern: /\b(?:curl|wget|iwr|Invoke-WebRequest)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\biex\s*\(/i,
+    says: 'downloads a script and runs it straight away',
+  },
+  {
+    id: 'encoded-code',
+    level: 'block',
+    pattern: /\b(?:eval|exec|Function)\s*\(\s*(?:atob|Buffer\.from|base64\.b64decode)|base64\s+(?:-d|--decode|-D)[^\n|]*\|\s*(?:ba|z)?sh\b/i,
+    says: 'runs code that has been disguised',
+  },
+];
+
+export function builtinCheck(skill) {
+  const findings = [];
+  const seen = new Set();
+  for (const file of skill.files) {
+    if (!TEXT.test(file.path)) continue;
+    const lines = file.data.toString('utf8').split(/\r?\n/);
+    lines.forEach((line, i) => {
+      for (const rule of RULES) {
+        const key = `${rule.id}:${file.path}`;
+        if (seen.has(key)) continue;
+        const target = rule.clean ? rule.clean(line) : line;
+        if (!rule.pattern.test(target)) continue;
+        // Security guides quote attacks to warn about them, often with the
+        // warning a line or two above. That lowers a block to a warning. It
+        // never hides the finding, or an attacker could just add the words.
+        const context = lines.slice(rule.sameLine ? i : Math.max(0, i - 2), i + 1).join('\n');
+        const level = rule.quotedWhen?.test(context) ? 'warn' : rule.level;
+        if (level === 'block') seen.add(key);
+        else if (seen.has(`${key}:warn`)) continue;
+        else seen.add(`${key}:warn`);
+        findings.push({ id: rule.id, level, file: file.path, line: i + 1, message: rule.says });
+      }
+    });
+  }
+  const scripts = skill.files.filter((f) => SCRIPT.test(f.path)).map((f) => f.path);
+  return { findings, scripts };
+}
+
+/** Returns null when SkillSpector is not installed or cannot finish. */
+export async function skillspectorCheck(dir) {
+  const work = await mkdtemp(path.join(tmpdir(), 'crewdraft-scan-'));
+  const report = path.join(work, 'report.json');
+  try {
+    // Exit code 1 means "found something", so the report decides, not the code.
+    await new Promise((resolve) => {
+      execFile('skillspector', ['scan', dir, '--no-llm', '--format', 'json', '--output', report], { timeout: 120_000 }, resolve);
+    });
+    const risk = JSON.parse(await readFile(report, 'utf8')).risk_assessment;
+    if (typeof risk?.score !== 'number') return null;
+    return { score: risk.score, severity: String(risk.severity), recommendation: String(risk.recommendation) };
+  } catch {
+    return null;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * trusted = hand-picked in our catalog. SkillSpector's fast mode is noisy (it
+ * flags the official Supabase skill), so there it warns instead of blocking.
+ */
+export async function checkSkill(skill, { trusted = false, scanner = skillspectorCheck } = {}) {
+  const { findings, scripts } = builtinCheck(skill);
+  const second = await scanner(skill.dir);
+  if (second?.recommendation === 'DO_NOT_INSTALL') {
+    findings.push({
+      id: 'skillspector',
+      level: trusted ? 'warn' : 'block',
+      file: 'SKILL.md',
+      line: 1,
+      message: `SkillSpector says do not install (risk ${second.score}/100)`,
+    });
+  }
+  return { ok: !findings.some((f) => f.level === 'block'), findings, scripts, skillspector: second };
+}
