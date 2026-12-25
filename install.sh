@@ -55,7 +55,8 @@ install_node() {
     say "  > nvm $NVM, a tool that keeps Node.js in your home folder"
     if [ -z "${CREWDRAFT_DRY_RUN:-}" ]; then
       mkdir -p "$NVM_DIR"
-      curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM/install.sh" | bash >/dev/null
+      curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM/install.sh" | bash >/dev/null 2>&1 || true
+      [ -s "$NVM_DIR/nvm.sh" ] || fail "nvm could not be installed. Get Node.js at https://nodejs.org and run this again."
     fi
   fi
   say "  > nvm install --lts"
@@ -64,6 +65,14 @@ install_node() {
     . "$NVM_DIR/nvm.sh"
     nvm install --lts || fail "Node.js could not be installed. Get it at https://nodejs.org and run this again."
     set -eu
+    # Very small systems lack a library that Node.js needs.
+    if node --version 2>&1 | grep -q libatomic; then
+      if has apt-get; then admin apt-get install -y -q libatomic1
+      elif has dnf; then admin dnf install -y libatomic
+      elif has zypper; then admin zypper install -y libatomic1
+      fi
+    fi
+    node_ok || fail "Node.js was installed but does not start: $(node --version 2>&1)"
   fi
 }
 
