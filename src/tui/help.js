@@ -20,6 +20,7 @@ const ROWS = [
   ['Set things up'],
   ['x', 'Choose Claude Code or Codex, and the model'],
   ['c', 'Connect your accounts'],
+  ['k', 'Choose checks, like npm test, that must pass before a task is done'],
   ['i', 'Give each new task its own copy of the project, or stop that'],
   ['+ -', 'Raise or lower the spending limit'],
   ['q', 'Quit. Sessions are kept for next time'],

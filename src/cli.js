@@ -61,6 +61,10 @@ ${bold('Crew')}
   --eco-codex <m>     Optional Codex model for new eco tasks
   --isolate            Give each task its own copy of the project, so agents and
                        you never edit the same files. --no-isolate stops it
+  --check <command>    A task is only done when this passes, like "npm test".
+                       Repeatable. It runs on your computer
+  --repairs <n>        How often an agent may fix a failed check by itself,
+                       0 to 3. Default 0: it waits for your yes
   --crew-model <m>     Model for the crew. Default: the one it picks itself
   --permission <mode>  auto (risky steps are reviewed first), acceptEdits (you
                        are asked about them) or manual (you are asked about
@@ -95,6 +99,8 @@ const OPTIONS = {
   'eco-codex': { type: 'string' },
   agent: { type: 'string' },
   isolate: { type: 'boolean' },
+  check: { type: 'string', multiple: true },
+  repairs: { type: 'string' },
   'crew-model': { type: 'string' },
   permission: { type: 'string', default: 'auto' },
   plain: { type: 'boolean', default: false },
@@ -367,7 +373,7 @@ async function appCommand(command, idea, flags) {
   const options = {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, budget, parallel, model,
-    mode: flags.mode, isolate: flags.isolate, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
+    mode: flags.mode, isolate: flags.isolate, checks: flags.check, repairs: flags.repairs === undefined ? undefined : number(flags.repairs, 'repairs', 0, 3), ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
     harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
@@ -387,6 +393,7 @@ export async function main(argv) {
   for (const key of ['eco-claude', 'eco-codex']) {
     if (flags[key] !== undefined && !/^[\w][\w.@:/-]{0,79}$/.test(flags[key])) throw new UsageError('Invalid model for --' + key);
   }
+  if (flags.check?.some((c) => !c.trim() || c.length > 500 || /[\x00-\x1f\x7f]/.test(c))) throw new UsageError('--check needs a command on one line, like --check "npm test".');
   if (flags.version) return say(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
   if (flags.help) return say(HELP);
 

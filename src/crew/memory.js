@@ -1,7 +1,7 @@
 // Local, deterministic extracts. Never serialize permission rules, sessions or credentials.
-const clean = (s) => String(s ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ')
-  .replace(/\s+/g, ' ').trim()
-  .replace(/(?:bearer\s+|(?:password|secret|api[_-]?key|token)\s*[:=]\s*)\S+|(?:gh[pousr]_|sk-|npm_)[\w-]{10,}/gi, '[redacted]');
+export const redact = (s) => s.replace(/(?:bearer\s+|(?:password|secret|api[_-]?key|token)\s*[:=]\s*)\S+|(?:gh[pousr]_|sk-|npm_)[\w-]{10,}/gi, '[redacted]');
+const clean = (s) => redact(String(s ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ')
+  .replace(/\s+/g, ' ').trim());
 
 export function compact(agent, changes = [], limit = 1600) {
   const feed = Array.isArray(agent.feed) ? agent.feed : [];

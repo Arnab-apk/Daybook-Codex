@@ -185,9 +185,9 @@ export class Copies {
     });
   }
 
-  /** Brings a finished copy back into the project. */
-  async bring(copy) {
-    const to = await this.snapshot(copy);
+  /** Brings a finished copy back into the project, or an earlier picture of it. */
+  async bring(copy, tree) {
+    const to = tree ?? (await this.snapshot(copy));
     const clashes = await this.unsolved(copy, to);
     if (clashes.length) return { clashes };
     return { ...(await this.land(copy.base, to)), left: await this.ignored(copy) };
@@ -195,11 +195,13 @@ export class Copies {
 
   /**
    * Brings what changed in the project into the copy. Returns the files that
-   * need a decision. Only the copy is written to.
+   * need a decision. Only the copy is written to, and with clashes only when
+   * they may be marked there.
    */
-  async update(copy) {
+  async update(copy, { mark = false } = {}) {
     const [ours, theirs] = [await this.snapshot(copy), await this.now()];
-    const { tree, clashes } = await this.merge({ base: copy.base, ours, theirs, titles: ['this task', 'before', 'the project now'], mark: true });
+    const { tree, clashes } = await this.merge({ base: copy.base, ours, theirs, titles: ['this task', 'before', 'the project now'], mark });
+    if (clashes.length && !mark) return clashes;
     await this.history.apply(ours, tree, { at: copy });
     copy.base = theirs;
     copy.marks = [...new Set([...(copy.marks ?? []), ...clashes])];

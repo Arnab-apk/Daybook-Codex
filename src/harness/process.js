@@ -27,11 +27,20 @@ export function find(name, env = process.env) {
   return null;
 }
 
+const groups = new WeakSet();
+
 /** Stops a program and what it started. On Windows, killing the starter alone leaves the rest running. */
 export function stopProgram(child, signal = 'SIGTERM') {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-  else child.kill(signal);
+  else if (!groups.has(child)) child.kill(signal);
+  else {
+    try {
+      process.kill(-child.pid, signal); // The shell and all it started.
+    } catch {
+      child.kill(signal);
+    }
+  }
 }
 
 // Closing the window must not leave agents behind that keep spending.
@@ -52,6 +61,17 @@ export function line({ file, before, shell }, args) {
 /** Starts a program found with `find`. */
 export function start(program, args, { cwd, stdio = ['pipe', 'pipe', 'pipe'], env } = {}) {
   const child = spawn(...line(program, args), { cwd, shell: program.shell, stdio, env, windowsHide: true });
+  running.add(child);
+  child.on('close', () => running.delete(child));
+  child.on('error', () => running.delete(child));
+  return child;
+}
+
+/** Runs a line that a person typed or chose, in the usual shell. Gets no input. */
+export function startCommand(command, { cwd, env }) {
+  const group = process.platform !== 'win32';
+  const child = spawn(command, { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: group });
+  if (group) groups.add(child);
   running.add(child);
   child.on('close', () => running.delete(child));
   child.on('error', () => running.delete(child));

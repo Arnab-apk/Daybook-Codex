@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Checks: choose commands with `k` or `--check` that must pass before a task counts as done. Failed tasks stay visible with the output. A repair needs your yes, or a number you allowed before with `--repairs`, and always has to fit in the limit
 - Own copies: with `i` or `--isolate`, each task works in a detached git worktree in the cache. Results come in when the task is done, and never replace what you changed in the meantime
 - Dropped and undone changes can be brought back with `u`
 - Undo now also works for files that are not UTF-8, and sees folders like `build/` when your own git keeps files in them

@@ -142,6 +142,31 @@ work, and an agent could move your branches from there.
 - The lead plans in the project, because the task list is shared. A session belongs
   to its folder, so it ends when the copy goes. The next one gets notes.
 
+### Checks
+
+"DONE" is what an agent says. A check is a command the user chose, and CrewDraft
+runs it itself. It runs outside every sandbox, so where it comes from matters more
+than anything else here.
+
+- **Only the user adds checks**, with a flag or on the screen. The list is kept in
+  the cache. Crew cards, `crew/` and `package.json` can only be the source of an
+  idea that is shown and not chosen.
+- **`npm test` is only a name.** We keep the text of the script behind it, with the
+  scripts it starts. When that text changes, it does not run until the user has
+  seen the new one. Test files themselves do change, so a pass is evidence and
+  not proof.
+- **With own copies, what was checked is what arrives.** The newest project goes
+  into the copy first, then a picture is taken, then the checks run, and that
+  picture is brought in. If the project changed meanwhile, it is done once more.
+  After that we bring it in and say that the last changes were not checked.
+- **A mark in the task list is not enough.** While an agent works on a task, a
+  tick in `crew/tasks.md` does not start the tasks after it.
+- **Repairs cost a turn**, so each needs a yes. A number allowed in advance, at
+  most 3, counts per task and stops at the limit like any other turn.
+- Checks run one at a time, because two test runs often want the same port. They
+  get no input, no keys and `CI=1`, and are stopped after 10 minutes with
+  everything they started.
+
 ### Budget
 
 Each run has its own cap, and a new run starts only if its full cap still fits
@@ -151,6 +176,5 @@ Guessing a price would only look exact.
 
 ## Later
 
-- Level 4: the crew builds the app inside a cost cap and shows proof it runs.
 - Level 5: public leaderboard from shared results.
 - Level 6: tryouts on Codex, and community crews.

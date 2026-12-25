@@ -9,6 +9,7 @@ import { drawKeys, HASTY } from './app.js';
 import { spin } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
 import { Changes } from './changes.js';
+import { Checks } from './checks.js';
 import { C, kitFor } from './colour.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
@@ -31,6 +32,7 @@ const FEED = {
   ask: ['?', C.amber],
   refused: ['×', C.flame],
   failed: ['×', C.coral],
+  passed: ['✓', C.sky],
 };
 /** The line every answer ends with. The outcome says the same. */
 const ENDING = /^\W*(DONE|NEEDS YOU)\W*:/i;
@@ -49,6 +51,9 @@ const ANSWERS = {
   failed: { title: 'ran into a problem', keys: [['y', 'try again'], ['x', 'use the other one'], ['m', 'say something'], ['n', 'drop the task']] },
   stopped: { title: 'was stopped', keys: [['y', 'carry on'], ['m', 'say something'], ['n', 'drop the task']] },
   limit: { title: 'is out of usage', keys: [['x', 'switch and carry on'], ['y', 'try again'], ['n', 'drop the task']] },
+  check: { title: 'did not pass its check', keys: [['y', 'let it fix this'], ['r', 'check again, free'], ['n', 'drop the task'], ['m', 'say something']] },
+  newcheck: { title: 'is done, but a check changed', keys: [['y', 'run that from now on'], ['m', 'say something'], ['n', 'drop the task']] },
+  unchecked: { title: 'is not checked yet', keys: [['y', 'run the checks'], ['n', 'drop the task']] },
   clash: { title: 'is done, but the project changed too', keys: [['y', 'let it merge both'], ['o', 'open its session'], ['n', 'drop its work']] },
   handin: { title: 'could not hand in its work', keys: [['y', 'try again'], ['n', 'drop its work']] },
   signin: { title: 'needs you to sign in', keys: [['c', 'connect'], ['x', 'use the other one'], ['n', 'drop the task']] },
@@ -180,6 +185,8 @@ export class Room {
       case 't': this.app.open(new Tokens(engine)); break;
       case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
       case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
+      case 'k': this.coach ? engine.say('In a real crew this chooses what must pass before a task is done, such as npm test.') : this.app.open(new Checks(engine)); break;
+      case 'r': engine.recheck(agent.id); break;
       case 'i': this.coach ? engine.say('In a real crew this gives each task its own copy of the project.') : engine.toggleIsolate(); break;
       case '+': case '=': engine.changeBudget(1, agent); break;
       case '-': engine.changeBudget(-1, agent); break;
@@ -395,7 +402,8 @@ export class Room {
       const chosen = from + i === at;
       const bg = chosen ? C.night : undefined;
       if (chosen) canvas.fill(x + 1, row, w - 1, 1, C.night);
-      const [mark, fg] = MARK[task.status];
+      const proof = this.engine.proof?.[task.id];
+      const [mark, fg] = task.status === 'stuck' && proof?.ok === false ? ['×', C.coral] : MARK[task.status];
       canvas.text(x + 2, row, mark, { fg, bg, bold: true });
       const blocked = task.status === 'todo' && task.after.some((id) => tasks.find((t) => t.id === id)?.status !== 'done');
       const next = canvas.text(x + 4, row, task.id, { fg: kitFor(task.owner).shirt, bg }) + 1;
@@ -473,7 +481,7 @@ export class Room {
     const lines = agent.ask.text ? wrap(agent.ask.text, w - 3) : [];
     const most = Math.max(1, bottom - y - 2);
     const shown = lines.slice(0, most);
-    this.readable = agent.ask.kind !== 'permission' || shown.length === lines.length;
+    this.readable = !['permission', 'newcheck'].includes(agent.ask.kind) || shown.length === lines.length;
     const top = bottom - shown.length - 2;
     for (let row = top; row < bottom; row++) canvas.text(x, row, '▌', { fg: C.amber });
     canvas.text(x + 2, top, `${agent.title} ${title}`, { fg: C.amber, bold: true }, w - 2);
@@ -491,7 +499,8 @@ export class Room {
     const open = engine.tasks.filter((t) => t.status !== 'done').length;
     if (engine.working.length) return { text: `${engine.working.length} working, ${open} to go.`, fg: C.grey };
     if (open) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Press a to start, or Enter for just the chosen one.`, fg: C.chalk };
-    return { text: 'All done. Press v to see what changed, or p to plan more.', fg: C.pitch };
+    const proven = engine.checks?.length && engine.tasks.every((t) => engine.proof[t.id]?.ok);
+    return { text: `All done${proven ? ', and every task passed your checks' : ''}. Press v to see what changed, or p to plan more.`, fg: C.pitch };
   }
 
   footer(canvas, y, W, { t }) {
@@ -515,6 +524,7 @@ export class Room {
       working && ['s', 'stop'],
       ['x', 'Claude or Codex'],
       this.changed && ['v', 'changes'],
+      ['k', 'checks'],
       ['←→', 'agent'],
       ['?', 'all keys'],
       ['q', 'quit'],

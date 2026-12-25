@@ -125,6 +125,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | **Answer** | |
 | `Space` | Go to the next agent that needs you |
 | `y` `n` | Allow or refuse what it asks |
+| `r` | Run a failed check again, without using your plan |
 | `m` | Send a message, also while it works |
 | `o` | Open its full Claude Code or Codex session, then come back |
 | **Look closer** | |
@@ -136,6 +137,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | **Set up** | |
 | `x` | Choose Claude Code or Codex, and the model |
 | `c` | Connect your accounts |
+| `k` | Choose checks, like `npm test`, that must pass before a task is done |
 | `i` | Give each new task its own copy of the project, or stop that |
 | `+` `-` | Raise or lower the spending limit |
 | `?` `q` | All keys, or quit |
@@ -168,6 +170,19 @@ The agent stops and says when the limit resets. You can:
 Press `v`. Choose a file with `↑` `↓` and go to older changes with `←`. `u` takes the whole change back and puts the task on the list again. Press `u` on an undone change to bring it back. Your own git history is never touched.
 
 <img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/changes.png" alt="The changes screen: files an agent changed, with the lines it added and removed">
+
+### Make sure a task really works
+
+Press `k` in the control room and choose what must pass, such as `npm test`. Or start with `crewdraft open --check "npm test"`. When an agent says it is done, CrewDraft runs your checks itself. Only then the task gets its `✓`.
+
+- When a check fails, the task gets a `×`, you see the last lines of the output, and tasks that depend on it do not start.
+- `y` gives the agent one more turn to fix it. `r` runs the check again for free, for when you fixed it yourself.
+- To let agents try again without you, press `+` in the same screen or use `--repairs 2`. At most 3 times for each task, and only while a turn still fits in your limit.
+- With own copies (`i`), work that failed never reaches your project. Without them, agents share one folder and can break each other's checks. CrewDraft tells you when that could have happened.
+
+Checks run on your computer, outside the agent's sandbox. So nothing is chosen for you: you see what a script runs before you choose it, and if an agent changes that script, CrewDraft asks you first. A project or a crew card cannot add a check. Checks do not get keys or tokens from your environment. If your tests need one, keep it in a `.env` file.
+
+Choose checks once the project has some tests. A passing check is evidence, not proof: it is as good as the tests are, and agents write those too.
 
 ### Keep agents out of each other's way
 
@@ -270,6 +285,8 @@ crewdraft accounts                                          # connect, and see w
 | `--only <jobs>` | Test only these, like `ui,api` | all |
 | `--rounds <n>` | Runs per skill, 4 to 20. More is surer | 5 |
 | `--mode <name>` | Crew budget mode | `balanced` |
+| `--check <command>` | A task is only done when this passes. Repeatable | what you chose before |
+| `--repairs <n>` | How often an agent may fix a failed check by itself, 0 to 3 | 0, or what you chose before |
 | `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
 | `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
 | `--budget <usd>` | Spending limit | 5 |
@@ -304,6 +321,7 @@ Sessions, results and undo history stay on your computer, in `.cache/crewdraft` 
 | PowerShell says running scripts is disabled | Type `crewdraft.cmd` instead, or use Command Prompt |
 | Not installed, or not connected | Press `c`, then `Enter` |
 | Something could pass your limit | Press `+` |
+| A task has a `×` | Go to its agent with `Space`. `y` lets it fix the problem, `r` checks again |
 | An agent goes the wrong way | Press `s`, then `m` and tell it. Or `v` and `u` to take it back |
 | Undo is refused | The files changed again since. Undo the newer change first |
 | Strange symbols or a broken layout | On Windows, use Windows Terminal. `--plain` works everywhere |
