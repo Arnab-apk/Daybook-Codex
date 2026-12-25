@@ -1,3 +1,4 @@
+import { forecast, MODES } from './crew/policy.js';
 import { exportNotes } from './crew/memory.js';
 import { lines, report } from './crew/usage.js';
 import { readRecord } from './crew/record.js';
@@ -27,6 +28,7 @@ ${bold('Usage')}
 
 ${bold('Commands')}
   memory compact    Print short handovers for active tasks (export for JSON)
+  tokens forecast   Estimate remaining turns from recent measured usage
   tokens analyze    Show crew token counts and cache hit rates (also cache stats)
   tour              Take the one-minute tour. Free
   open              Open the control room of the crew in this folder
@@ -53,6 +55,9 @@ ${bold('Tryouts')} (these use Claude Code, so they use your plan or credits)
 ${bold('Crew')}
   --agent <name>       claude or codex. Who runs the crew. You can also choose
                        in the app, for each agent
+  --mode <name>       balanced (default), eco, adaptive or performance
+  --eco-claude <m>    Optional Claude model for new eco tasks
+  --eco-codex <m>     Optional Codex model for new eco tasks
   --crew-model <m>     Model for the crew. Default: the one it picks itself
   --permission <mode>  auto (risky steps are reviewed first), acceptEdits (you
                        are asked about them) or manual (you are asked about
@@ -81,6 +86,9 @@ const OPTIONS = {
   budget: { type: 'string', default: '5' },
   model: { type: 'string', default: 'sonnet' },
   parallel: { type: 'string', default: '3' },
+  mode: { type: 'string', default: 'balanced' },
+  'eco-claude': { type: 'string' },
+  'eco-codex': { type: 'string' },
   agent: { type: 'string' },
   'crew-model': { type: 'string' },
   permission: { type: 'string', default: 'auto' },
@@ -342,6 +350,7 @@ async function appCommand(command, idea, flags) {
   const options = {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, budget, parallel, model,
+    mode: flags.mode, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
     harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
@@ -357,6 +366,10 @@ export async function main(argv) {
     throw new UsageError(error.message.split('. ')[0]);
   }
   const { values: flags, positionals } = parsed;
+  if (!MODES.includes(flags.mode)) throw new UsageError('Choose --mode ' + MODES.join(', '));
+  for (const key of ['eco-claude', 'eco-codex']) {
+    if (flags[key] !== undefined && !/^[\w][\w.@:/-]{0,79}$/.test(flags[key])) throw new UsageError('Invalid model for --' + key);
+  }
   if (flags.version) return say(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
   if (flags.help) return say(HELP);
 
@@ -381,6 +394,12 @@ export async function main(argv) {
     const notes = exportNotes((await readRecord(flags.dir)).crew);
     return say(flags.json || rest[0] === 'export' ? JSON.stringify(notes, null, 2)
       : notes.map((n) => n.agent + '\n' + n.notes).join('\n\n') || 'No active tasks.');
+  }
+  if (first === 'tokens' && rest.length === 1 && rest[0] === 'forecast') {
+    const estimate = forecast((await readRecord(flags.dir)).crew);
+    return say(flags.json ? JSON.stringify(estimate, null, 2) : Object.entries(estimate).map(([unit, v]) =>
+      unit + ' left ' + Number(v.left.toFixed(4)) + '   estimated turns ' + (v.estimatedTurns ?? 'n/a') + '   samples ' + v.samples
+    ).join('\n') || 'No crew budget recorded.');
   }
   if (first === 'tokens' || first === 'cache') {
     const action = first === 'tokens' ? 'analyze' : 'stats';

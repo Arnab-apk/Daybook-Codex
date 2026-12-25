@@ -248,3 +248,23 @@ test('small readers', async () => {
   assert.ok(!turnArgs({ role: 'x', perTurn: 1 }).some((a) => /bypass|dangerously/.test(a)));
   await mkdir(tmpdir(), { recursive: true });
 });
+
+test('eco routing respects pinned models, reserves the reduced cap and saves samples', async (t) => {
+  const calls = [];
+  const { engine, dir } = await crew(t, '- [ ] T1 @backend Docs\n- [ ] T2 @frontend Rename', {
+    budget: 1, harness: 'claude', history: false, mode: 'eco', ecoModels: { claude: 'haiku' },
+    turn: async (prompt, options) => {
+      calls.push({ prompt, ...options });
+      return { kind: 'done', text: 'ok', cost: 0.1, session: 's' };
+    },
+  });
+  engine.assign('frontend', { harness: 'claude', model: 'sonnet' });
+  const first = engine.start('T1');
+  assert.equal(engine.agent('backend').reserved, 0.5);
+  assert.equal(engine.fits(engine.agent('frontend')), true);
+  await Promise.all([first, engine.start('T2')]);
+  assert.deepEqual(calls.map((c) => [c.model, c.perTurn]), [['haiku', 0.5], ['sonnet', 0.5]]);
+  assert.match(calls[0].prompt, /focused reads/);
+  const { readRecord } = await import('../src/crew/record.js');
+  assert.deepEqual((await readRecord(dir)).crew.samples.claude, [0.1, 0.1]);
+});

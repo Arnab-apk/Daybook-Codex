@@ -238,7 +238,11 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
         const total = fresh(counters?.total);
         const current = codexUsage(counters?.total);
         const active = turn && params.turnId === turn;
-        if (previous === undefined) previous = active ? difference(current, codexUsage(counters?.last) ?? current) : current;
+        if (previous === undefined) {
+          // A lifetime total alone cannot identify the first delta after resume.
+          const last = codexUsage(counters?.last) ?? (isSession(session) ? null : current);
+          previous = active ? (last ? difference(current, last) : null) : current;
+        }
         if (active) usage = previous ? difference(current, previous) : null;
         // A resumed session first repeats what earlier turns used.
         base ??= active ? total - fresh(counters?.last ?? counters?.total) : total;

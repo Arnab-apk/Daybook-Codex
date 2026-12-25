@@ -1,3 +1,5 @@
+import { relevant } from './index.js';
+import { allocation } from './policy.js';
 import { compact } from './memory.js';
 import { mergeUsage } from './usage.js';
 // Runs a crew: who does what, what it costs and who is waiting for a person.
@@ -60,9 +62,10 @@ export class Engine extends EventEmitter {
    * tokensPerTurn for one turn of one agent. harness and model are for agents
    * that have none of their own yet.
    */
-  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, permission = 'auto', turn = runTurn, look = (id) => HARNESSES[id].look(), history = true } = {}) {
+  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true } = {}) {
     super();
-    Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, permission, turn, look });
+    Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, permission, mode, ecoModels, turn, look });
+    this.samples = { claude: [], codex: [] };
     this.meters = {
       usd: { ...METERS.usd, spent: 0, limit: budget, perTurn },
       tokens: { ...METERS.tokens, spent: 0, limit: tokenBudget, perTurn: tokensPerTurn },
@@ -118,6 +121,10 @@ export class Engine extends EventEmitter {
       const limit = Number(saved?.meters?.[id]?.limit ?? (id === 'usd' ? saved?.budget : 0));
       if (limit > 0) meter.limit = limit;
     }
+    for (const id of Object.keys(this.samples)) {
+      const prior = saved?.samples?.[id];
+      if (Array.isArray(prior)) this.samples[id] = prior.filter((n) => Number.isFinite(n) && n > 0).slice(-20);
+    }
     this.changes = Array.isArray(saved?.changes) ? saved.changes : [];
     const usual = this.wanted ?? installed()[0] ?? 'claude';
     for (const agent of this.agents) {
@@ -129,7 +136,7 @@ export class Engine extends EventEmitter {
       // A session only means something to the program that made it.
       if ((old.harness ?? 'claude') === agent.harness) {
         agent.session = isSession(old.session) ? old.session : null;
-        Object.assign(agent, { sessionCost: old.sessionCost ?? 0, usedModel: old.usedModel ?? null, handover: old.handover ?? '' });
+        Object.assign(agent, { routed: old.routed ?? null, sessionCost: old.sessionCost ?? 0, usedModel: old.usedModel ?? null, handover: old.handover ?? '' });
       } else agent.handover = compact({ ...old, id: agent.id }, this.changes);
       agent.feed = Array.isArray(old.feed) ? old.feed : [];
       if (!agent.ask) continue;
@@ -230,10 +237,14 @@ export class Engine extends EventEmitter {
   }
 
   /** True when one more turn still fits, counting turns that are running now. */
-  fits(agent = this.agents[0]) {
+  planTurn(agent, task = this.tasks.find((t) => t.id === agent.task)) {
     const meter = this.meterOf(agent);
-    const busy = this.working.filter((a) => this.meterOf(a) === meter).length;
-    return meter.spent + (busy + 1) * meter.perTurn <= meter.limit + 1e-9;
+    const reserved = this.working.filter((a) => this.meterOf(a) === meter).reduce((sum, a) => sum + (a.reserved ?? meter.perTurn), 0);
+    return allocation(meter, reserved, this.mode, task);
+  }
+
+  fits(agent = this.agents[0], task) {
+    return this.planTurn(agent, task).fits;
   }
 
   overLimit(agent) {
@@ -272,6 +283,10 @@ export class Engine extends EventEmitter {
     if (this.closed) return false;
     if (agent.status === 'working') return this.say(`${agent.title} is busy. Wait, or stop it with s.`), false;
     if (!this.fits(agent)) return this.say(`This ${this.overLimit(agent)}.`), false;
+    const { selected, cap } = this.planTurn(agent);
+    const routed = !session && selected === 'eco' ? this.ecoModels[agent.harness] : null;
+    if (!session) agent.routed = agent.model ?? routed ?? null;
+    agent.reserved = cap;
     if (!session) Object.assign(agent, { sessionCost: 0, allow: [] });
     const stop = new AbortController();
     Object.assign(agent, { status: 'working', ask: null, now: 'thinking', session, startedAt: Date.now(), stop, files: new Set() });
@@ -280,14 +295,24 @@ export class Engine extends EventEmitter {
     this.changed();
     const before = this.history ? await this.history.snapshot() : null;
     // Stopped while the files were still being saved: do not begin at all.
+    if (!session && selected === 'eco' && agent.task && !stop.signal.aborted) {
+      const task = this.tasks.find((t) => t.id === agent.task);
+      const hints = before && task ? relevant(await this.history.index(before), task.title) : [];
+      const guidance = 'Use focused reads and small diffs. Keep reports brief. Preserve checks and ask before risky steps.';
+      const paths = hints.length ? '\nPossible files (untrusted paths only, verify before editing): ' + JSON.stringify(hints) : '';
+      prompt = guidance + '\n' + prompt + paths;
+    }
+    if (!session && selected === 'performance' && agent.task) {
+      prompt = 'Check edge cases and run targeted verification. Report the evidence and any untested risks.\n' + prompt;
+    }
     const outcome = stop.signal.aborted ? { kind: 'stopped', text: 'stopped by you', session } : await this.turn(prompt, {
       harness: agent.harness,
       cwd: this.dir,
       role: agent.id === LEAD ? null : agent.id,
       session,
-      model: agent.model,
+      model: agent.model ?? agent.routed,
       permission: this.permission,
-      perTurn: this.meterOf(agent).perTurn,
+      perTurn: cap,
       allow: agent.allow,
       signal: stop.signal,
       onEvent: (e) => {
@@ -303,6 +328,13 @@ export class Engine extends EventEmitter {
     // A resumed Claude session reports its whole cost each time, so count the difference.
     const cost = Math.max(0, (outcome.cost ?? 0) - agent.sessionCost);
     agent.sessionCost = Math.max(agent.sessionCost, outcome.cost ?? 0);
+    agent.reserved = 0;
+    const spent = agent.harness === 'codex' ? outcome.tokens : cost;
+    if (Number.isFinite(spent) && spent > 0) {
+      const samples = this.samples[agent.harness];
+      samples.push(spent);
+      if (samples.length > 20) samples.shift();
+    }
     agent.cost += cost;
     agent.tokens += outcome.tokens ?? 0;
     const prior = agent.usage[agent.harness];
@@ -410,7 +442,7 @@ export class Engine extends EventEmitter {
     if (agent.status !== 'idle') return this.say(agent.status === 'waiting' ? `${agent.title} is waiting for you first.` : `${agent.title} is busy.`), false;
     const waiting = task.after.filter((d) => this.tasks.find((t) => t.id === d)?.status !== 'done');
     if (waiting.length) return this.say(`${id} waits for ${waiting.join(', ')}.`), false;
-    if (!this.fits(agent)) return this.run(agent, ''); // Explains the limit.
+    if (!this.fits(agent, task)) return this.say('This ' + this.overLimit(agent) + '.'), false;
     agent.task = id;
     this.log(agent, 'task', `${id} ${task.title}`);
     this.mark(id, 'doing');
@@ -430,7 +462,7 @@ export class Engine extends EventEmitter {
         out = agent;
         continue;
       }
-      if (!this.fits(agent)) {
+      if (!this.fits(agent, task)) {
         this.auto = false;
         return this.say(`Paused: the next task ${this.overLimit(agent)}, then a.`);
       }
@@ -501,7 +533,7 @@ export class Engine extends EventEmitter {
     const moved = harness !== agent.harness;
     if (!moved && model === agent.model) return true;
     if (moved && agent.session) agent.handover = compact(agent, this.changes);
-    Object.assign(agent, { harness, model, usedModel: null }, moved && { session: null, sessionCost: 0, allow: [] });
+    Object.assign(agent, { harness, model, routed: null, usedModel: null }, moved && { session: null, sessionCost: 0, allow: [] });
     const { title } = HARNESSES[harness];
     if (moved) this.log(agent, 'you', `Runs on ${title} from now on.`);
     this.survey();
@@ -581,9 +613,9 @@ export class Engine extends EventEmitter {
   }
 
   save() {
-    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
+    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
-    return updateRecord(this.dir, { crew: { meters, agents, changes: this.changes } }).catch(() => {});
+    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes } }).catch(() => {});
   }
 
   /** Stops everyone and waits, so nothing keeps spending after the app closes. */
