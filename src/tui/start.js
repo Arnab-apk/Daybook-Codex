@@ -7,6 +7,7 @@ import { Engine } from '../crew/engine.js';
 import { planCrew } from '../draft.js';
 import { nameCrew } from '../names.js';
 import { buildPicks, draftCrew } from '../flow.js';
+import { goOnline } from '../live.js';
 import { loadCatalog, loadSource, scout } from '../scout.js';
 import { hasGit } from '../setup.js';
 import { cacheDir } from '../skills.js';
@@ -42,7 +43,10 @@ async function createCrew(app, options, idea) {
     return { spec, scouted: pool.length, ...(await scout(spec, pool, { rivals: options.rivals, onSkill })) };
   };
   const tasks = await loadTasks();
-  const scouting = new Scouting({ idea, find, catalog: pool.length });
+  // You turn this on once, by pressing o. From then on it looks by itself.
+  const mark = path.join(cacheDir(), 'online');
+  const onOnline = () => mkdir(cacheDir(), { recursive: true }).then(() => writeFile(mark, '')).catch(() => {});
+  const scouting = new Scouting({ idea, find, catalog: pool.length, online: goOnline, always: existsSync(mark), onOnline });
   for (;;) {
     const line = await app.open(scouting);
     if (!line) return null;

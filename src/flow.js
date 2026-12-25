@@ -12,7 +12,10 @@ import { RUNNERS } from './tryout/runners.js';
 
 /** One pick per need, from tryout results where there are any. */
 export function buildPicks(slots, heatResults = []) {
+  // Skills from online are extra: each one you switched on comes along, untested.
+  const extra = slots.filter((s) => s.topic).flatMap((s) => s.candidates.map((c) => ({ need: s.need, skill: c.skill, files: c.files, verdict: 'untested', reason: c.reasons[0] })));
   return slots
+    .filter((slot) => !slot.topic)
     .filter((slot) => slot.candidates.length)
     .map((slot) => {
       const best = slot.candidates[0];
@@ -26,7 +29,8 @@ export function buildPicks(slots, heatResults = []) {
       }
       const closest = [...tested].sort((a, b) => b.scoreGap - a.scoreGap)[0];
       return { need: slot.need, skill: null, files: null, verdict: closest.verdict, reason: `${closest.name}: ${closest.reason}`, scoreGap: closest.scoreGap, costGap: closest.costGap, runs: closest.runs };
-    });
+    })
+    .concat(extra);
 }
 
 /** Writes the crew and its card. Returns what was written. */

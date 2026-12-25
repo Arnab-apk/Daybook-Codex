@@ -118,6 +118,8 @@ crewdraft "food waste tracker for my hostel"
 | `Space` | Take a skill out, or put it back |
 | `k` `x` | Change the kind of app, or the stack |
 | `1` to `4` | Add or remove logins, payments, AI and live updates |
+| `o` | Find more skills online for your project |
+| `/` | Search online for words of your own |
 | `d` | Skip the tryouts and pick by match. **Free** |
 | `Enter` | Test the skills first. **Uses your Claude or Codex plan** |
 
@@ -286,6 +288,12 @@ If something is too broad to allow with `y`, press `o` and answer in the real se
 ### Use it in a project I already have
 
 Run `crewdraft` in your project, go through the steps, and type that folder when it asks where to set up. The crew's files go next to your code.
+
+### Find more skills online
+
+Press `o` while you look at the suggestions. CrewDraft asks the public directory at [skills.sh](https://skills.sh), through its own `skills` program, for the topics it sees in your idea, such as "maps" or "payments". Your idea itself is not sent. With `/` you search for words of your own, and those are sent. Once you have pressed `o`, it looks by itself the next time.
+
+Each skill is fetched at a fixed commit and goes through the same checks as every skill from outside the catalog. The ones that fail are left out. The rest join the list switched **off**, with the number of installs. Many installs mean that it is popular, not that it is good or safe, so read what you switch on. `Space` puts it in.
 
 ### Add my own skills
 

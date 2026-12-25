@@ -3,7 +3,9 @@ import { drawKeys } from './app.js';
 import { drawBeams, drawCrowd, drawGround, drawPlayer, spin, SPRITE } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
 import { C, mix } from './colour.js';
+import { cleanWords, questions } from '../live.js';
 import { KINDS, NEEDS, STACKS } from '../spec.js';
+import { Input } from './input.js';
 
 /** Whose shirt a skill wears. */
 const SIDE = { ui: 'frontend', mobile: 'mobile', ai: 'ai', testing: 'tester', debugging: 'tester', deploy: 'shipper' };
@@ -23,16 +25,23 @@ const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];
 
 export class Scouting {
   /** find(choices, onSkill) returns { spec, slots, removed, scouted }. */
-  constructor({ idea, find, catalog }) {
-    Object.assign(this, { idea, find, catalog, choices: {}, at: 0, checked: [], result: null, error: null, out: new Set(), turn: 0, line: [], clock: 0, walking: true });
+  /** online({ words, need }, options) finds more skills. onOnline remembers that you want that. */
+  constructor({ idea, find, catalog, online = null, always = false, onOnline = () => {} }) {
+    Object.assign(this, { idea, find, catalog, choices: {}, at: 0, checked: [], result: null, error: null, out: new Set(), turn: 0, line: [], clock: 0, walking: true, online, always, onOnline, hunt: null, hunted: new Map(), input: null });
   }
 
   opened() {
     this.search();
   }
 
+  closed() {
+    this.hunting?.abort();
+  }
+
   async search() {
     const turn = ++this.turn;
+    this.hunting?.abort();
+    this.hunt = null;
     Object.assign(this, { result: null, error: null, checked: [], count: 0, at: 0, line: [], clock: 0 });
     this.app.redraw();
     try {
@@ -45,10 +54,52 @@ export class Scouting {
       if (turn === this.turn) {
         this.result = result;
         for (const { slot, c } of this.rows) if (!this.line.some((p) => p.name === c.skill.name)) this.enter(c.skill.name, slot.need);
+        if (this.always) this.lookOnline(questions(result.spec));
       }
     } catch (error) {
       if (turn === this.turn) this.error = error;
     }
+    this.app.redraw();
+  }
+
+  /**
+   * Looks for more skills while you read the list. What it finds joins the list
+   * switched off, because nobody we know has read those skills.
+   */
+  async lookOnline(list) {
+    if (!this.online || !list.length) return void (this.hunt = { say: 'Nothing special to look for. Press / and say what you need.' });
+    this.hunting?.abort();
+    const stop = (this.hunting = new AbortController());
+    const { result } = this;
+    const hunt = (this.hunt = { busy: true, words: list.map((q) => q.words).join(', '), found: 0 });
+    for (const q of list) {
+      const add = (c) => {
+        if (stop.signal.aborted || this.result !== result) return;
+        let slot = result.slots.find((s) => s.topic === q.words);
+        if (!slot) result.slots.push((slot = { need: q.need, label: `Online: ${q.label}`, topic: q.words, candidates: [], coveredBy: [] }));
+        slot.candidates.push(c);
+        if (!this.wanted?.has(c.skill.id)) this.out.add(c.skill.id);
+        c.since = this.app.clock;
+        hunt.found++;
+        this.app.redraw();
+      };
+      try {
+        const before = this.hunted.get(q.words);
+        if (before) before.forEach(add);
+        else {
+          const got = [];
+          const skip = new Set(result.slots.flatMap((s) => s.candidates.map((c) => c.skill.name)));
+          await this.online(q, { skip, signal: stop.signal, onSkill: (c) => (got.push(c), add(c)) });
+          this.hunted.set(q.words, got);
+        }
+      } catch (error) {
+        if (stop.signal.aborted) return;
+        hunt.problem = error.message;
+      }
+      if (stop.signal.aborted) return;
+    }
+    hunt.busy = false;
+    hunt.say = hunt.found ? `Found ${hunt.found} online for ${hunt.words}. They are off until you press Space on one.` : hunt.problem ? `Could not look online: ${hunt.problem}` : `Nothing good online for ${hunt.words}.`;
     this.app.redraw();
   }
 
@@ -63,7 +114,7 @@ export class Scouting {
   }
 
   moving() {
-    return (!this.result && !this.error) || (this.walking && !this.app.calm) || this.age < 1.6 || this.starred?.age < 1.6 || this.starred?.since < 1.6;
+    return (!this.result && !this.error) || (this.walking && !this.app.calm) || this.age < 1.6 || this.starred?.age < 1.6 || this.starred?.since < 1.6 || Boolean(this.input) || Boolean(this.hunt?.busy);
   }
 
   get rows() {
@@ -76,6 +127,15 @@ export class Scouting {
   }
 
   key(key) {
+    if (this.input) {
+      if (key.name === 'esc') this.input = null;
+      else if (key.name === 'enter') {
+        const words = cleanWords(this.input.value);
+        this.input = null;
+        if (words.length > 1) this.lookOnline([{ words, label: words, need: this.rows[this.at]?.slot.need ?? 'ui' }]);
+      } else this.input.key(key);
+      return;
+    }
     if (key.name === 'esc') return this.close(null);
     if (this.error) return key.name === 'r' && this.search();
     if (!this.result) return;
@@ -91,6 +151,8 @@ export class Scouting {
       case ' ': {
         const id = rows[this.at]?.c.skill.id;
         if (id && !this.out.delete(id)) this.out.add(id);
+        // One you chose stays chosen when the list is made again.
+        this.wanted = new Set([...(this.wanted ?? []), id].filter((x) => x && !this.out.has(x)));
         break;
       }
       case 'k':
@@ -109,6 +171,13 @@ export class Scouting {
         this.search();
         break;
       }
+      case 'o':
+        if (!this.online || this.hunt?.busy) break;
+        this.always = true;
+        this.onOnline();
+        this.lookOnline(questions(spec));
+        break;
+      case '/': if (this.online) this.input = new Input({ placeholder: 'what the skill should be about, like maps or razorpay', max: 60 }); break;
       case 'enter': case 't': this.close({ spec, slots: this.slots, tryouts: true }); break;
       case 'd': this.close({ spec, slots: this.slots, tryouts: false }); break;
       default:
@@ -166,7 +235,7 @@ export class Scouting {
       if (chosen) canvas.fill(0, y, W, 1, C.night);
       canvas.text(2, y, out ? '○' : '●', { fg: out ? C.dusk : C.pitch, bg });
       const nameWidth = Math.min(34, Math.floor(W * 0.4));
-      canvas.text(4, y, this.app.calm ? skill.name : flap(skill.name, this.age - i / 34), { fg: out ? C.dusk : C.chalk, bg, bold: chosen }, nameWidth - 1);
+      canvas.text(4, y, this.app.calm ? skill.name : flap(skill.name, line.c.since !== undefined ? this.app.clock - line.c.since : this.age - i / 34), { fg: out ? C.dusk : C.chalk, bg, bold: chosen }, nameWidth - 1);
       const alarm = safety.findings.length ? '!' : ' ';
       canvas.text(4 + nameWidth, y, alarm, { fg: C.amber, bg, bold: true });
       canvas.text(6 + nameWidth, y, skill.why, { fg: out ? C.dusk : C.grey, bg }, W - nameWidth - 7);
@@ -183,11 +252,20 @@ export class Scouting {
       canvas.text(1, y, `github.com/${skill.repo}`, { fg: C.sky }, wide - 24);
       const size = `about ${Math.round(skill.tokens / 100) / 10}k tokens`;
       canvas.text(wide - textWidth(size) - 1, y, size, { fg: skill.tokens > 8000 ? C.coral : C.grey });
-      const notes = [...safety.findings.map((f) => `! ${f.message}`), ...(reasons.length ? [`Picked because it is ${reasons.join(', ')}.`.replace('it is mentions', 'it mentions').replace('it is very', 'it is')] : []), skill.description];
+      const why = `${row.c.online ? 'It was ' : 'Picked because it is '}${reasons.join(', ')}.`.replace('it is mentions', 'it mentions').replace('it is very', 'it is');
+      const notes = [...safety.findings.map((f) => `! ${f.message}`), ...(reasons.length ? [why] : []), skill.description];
       notes.flatMap((note) => wrap(note, wide - 2).map((l, i) => [l, note.startsWith('!') ? C.amber : C.grey, i])).slice(0, detail - 1).forEach(([l, fg], i) => canvas.text(1, y + 1 + i, l, { fg }));
     } else canvas.text(1, y, 'No skills fit. You can still set up a crew without extra skills.', { fg: C.grey });
-    if (removed.length) canvas.text(1, 3, `Removed as unsafe: ${removed.map((r) => r.id).join(', ')}`, { fg: C.coral }, W - 2);
-    drawKeys(canvas, H - 1, [['Enter', 'try them out'], ['d', 'skip tryouts'], ['Space', 'in or out'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']], 1, this.app);
+    const { hunt } = this;
+    if (hunt?.busy) canvas.text(1, 3, `${spin(t)} Looking online for ${hunt.words}${hunt.found ? `, ${hunt.found} found` : ''}`, { fg: C.sky }, W - 2);
+    else if (hunt?.say) canvas.text(1, 3, hunt.say, { fg: hunt.found ? C.pitch : C.grey }, W - 2);
+    else if (removed.length) canvas.text(1, 3, `Removed as unsafe: ${removed.map((r) => r.id).join(', ')}`, { fg: C.coral }, W - 2);
+    if (this.input) {
+      canvas.fill(0, H - 1, W, 1, C.night);
+      const x = canvas.text(1, H - 1, 'Find online ›', { fg: C.amber, bg: C.night, bold: true }) + 1;
+      return this.input.draw(canvas, x, H - 1, W - x - 1, t);
+    }
+    drawKeys(canvas, H - 1, [['Enter', 'try them out'], ['d', 'skip tryouts'], ['Space', 'in or out'], this.online && ['o', 'find more online'], this.online && ['/', 'search'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']], 1, this.app);
   }
 
   /** The skills run out one by one, through the gate where they are checked. */

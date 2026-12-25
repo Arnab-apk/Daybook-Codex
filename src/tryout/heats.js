@@ -16,6 +16,7 @@ const runnerOf = (heat) => RUNNERS[heat?.harness ?? 'claude'];
 /** One heat per need that has a task and at least one candidate. All on one harness. */
 export function planHeats(slots, tasks, harness = 'claude') {
   return slots
+    .filter((slot) => !slot.topic)
     .map((slot) => {
       const task = tasks.find((t) => t.need === slot.need);
       if (!task || !slot.candidates.length) return null;
