@@ -70,9 +70,8 @@ test('online skills join the list switched off, and only the ones you want come 
     if (q.words === 'maplibre') ['leaflet-maps', 'map-ui'].forEach((n) => onSkill({ ...candidate(n), online: true, reasons: ['found online, 12k installs'] }));
     if (q.words === 'down') throw new Error('no network');
   };
-  let remembered = 0;
   const find = async (choices) => ({ spec: buildSpec('bus tracker for my college', choices), scouted: 1, removed: [], slots: [{ need: 'ui', label: 'Screens', candidates: [candidate('look')] }] });
-  const line = app.open(new Scouting({ idea: 'bus tracker for my college', find, catalog: 1, online, onOnline: () => remembered++ }));
+  const line = app.open(new Scouting({ idea: 'bus tracker for my college', find, catalog: 1, online }));
   await until('Scouting');
   type(' ');
   await until('find more online');
@@ -80,7 +79,6 @@ test('online skills join the list switched off, and only the ones you want come 
   type('o');
   await until('Found 2 online for maplibre, websocket');
   await until('○ leaflet-maps');
-  assert.equal(remembered, 1);
   assert.match(screen(), /Online: Live Map/);
   for (const key of ['\x1b[B', ' ']) type(key);
   await until('● leaflet-maps');
@@ -96,11 +94,15 @@ test('online skills join the list switched off, and only the ones you want come 
   assert.deepEqual(planHeats(slots, []).filter((h) => h.need === 'ui').length <= 1, true);
 });
 
-test('once you wanted it, it looks by itself', async (t) => {
+test('a new project looks online by itself, and not when you said offline', async (t) => {
   const { app, until } = openApp(t, { width: 110, height: 34, calm: true });
   const asked = [];
   const find = async (choices) => ({ spec: buildSpec('chat app', choices), scouted: 1, removed: [], slots: [{ need: 'ui', label: 'Screens', candidates: [candidate('look')] }] });
   app.open(new Scouting({ idea: 'chat app', find, catalog: 1, always: true, online: async (q) => void asked.push(q.words) }));
   await until('Nothing good online for websocket');
   assert.deepEqual(asked, ['websocket']);
+  const quiet = openApp(t, { width: 110, height: 34, calm: true });
+  quiet.app.open(new Scouting({ idea: 'chat app', find, catalog: 1, online: null }));
+  await quiet.until('look help');
+  assert.doesNotMatch(quiet.screen(), /online/i);
 });

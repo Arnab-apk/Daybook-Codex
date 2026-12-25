@@ -144,6 +144,12 @@ Names come first from plain rules over the idea, because that is free and instan
 
 Skills from online are found through the `skills` program of skills.sh, at one version that we read. We send fixed words for the topics we see, never the idea. Installs decide only the order in which we look. Every skill is then pinned and checked like any skill from outside the catalog, and waits for a person to switch it on.
 
+The plan is the first moment when we know what will be built, and nothing has been built yet. So that is when skills are matched again (`src/crew/advice.js`). The words of each open task are compared with what a skill says about itself, and a word counts more when fewer skills have it. Words deep in the text of a skill count little, because long skills mention everything. A skill is suggested only when it says that it is about one of the tasks, and when it fits better than what the agent has. At most two for each agent, and the second must be about another task.
+
+This is a hint about topics, not about quality. It decides what a person looks at, never what an agent uses.
+
+A pinned skill stays at its commit until a person takes a newer one. The new version is checked as if a stranger had written it, also when the old one was hand-picked, and it is not put over a skill that you changed yourself.
+
 Form counts finished tasks for each skill: passed at the first try, later, or lost. The chance to pass starts at one half and moves with each checked task, `(first + 2) / (checked + 4)`, so one lucky task changes little. It moves a suggestion by one point at most, and only after three checked tasks, because an agent's result depends on much more than its skill.
 
 ### Talking

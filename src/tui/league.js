@@ -25,6 +25,7 @@ export class League {
   opened() {
     this.redraw = () => this.app.redraw();
     this.engine.on('change', this.redraw);
+    this.engine.sawNews?.();
     this.catalog().then((pool) => {
       this.pool = pool;
       this.app.redraw();
@@ -48,19 +49,38 @@ export class League {
   get rows() {
     const { engine, agent } = this;
     const used = engine.agents.flatMap((a) => a.skills);
-    if (!agent) return engine.form.table(used).map((name) => ({ name, on: true, who: engine.agents.filter((a) => a.skills.includes(name)) }));
-    const mine = engine.form.table(agent.skills).map((name) => ({ name, on: true, about: this.known(name)?.why }));
+    if (!agent) return engine.form.table(used).map((name) => ({ name, on: true, newer: this.newer(name), who: engine.agents.filter((a) => a.skills.includes(name)) }));
+    const mine = engine.form.table(agent.skills).map((name) => ({ name, on: true, about: this.known(name)?.why, newer: this.newer(name) }));
     const needs = ROLES[agent.base]?.needs ?? [];
-    const bench = this.pool.filter((s) => needs.includes(s.covers[0]) && !agent.skills.includes(s.name)).filter((s, i, all) => all.findIndex((x) => x.name === s.name) === i);
+    // What fits the plan comes first, and says which tasks it is about.
+    const fits = (engine.news?.fits ?? []).filter((f) => f.agent === agent.id && !agent.skills.includes(f.name));
+    const also = (name) => fits.some((f) => f.name === name);
+    const bench = this.pool.filter((s) => needs.includes(s.covers[0]) && !agent.skills.includes(s.name) && !also(s.name)).filter((s, i, all) => all.findIndex((x) => x.name === s.name) === i);
     return [
       ...mine,
-      ...this.more.filter((c) => c.agent === agent.id && !agent.skills.includes(c.skill.name)).map((c) => ({ name: c.skill.name, on: false, about: c.skill.why, from: `online, ${installsOf(c.skill.installs)}`, c })),
+      ...fits.map((f) => ({ name: f.name, on: false, about: `About ${f.tasks.join(' and ')}: ${f.words.join(', ')}. ${f.skill.why ?? ''}`, from: `fits ${f.tasks.join(', ')}${f.c ? `, new, ${installsOf(f.skill.installs)}` : ''}`, skill: f.skill, c: f.c })),
+      ...this.more.filter((c) => c.agent === agent.id && !agent.skills.includes(c.skill.name) && !also(c.skill.name)).map((c) => ({ name: c.skill.name, on: false, about: c.skill.why, from: `online, ${installsOf(c.skill.installs)}`, c })),
       ...bench.map((s) => ({ name: s.name, on: false, about: s.why, from: 'hand-picked', skill: s })),
     ];
   }
 
+  newer(name) {
+    return this.engine.news?.newer.find((n) => n.name === name) ?? null;
+  }
+
+  /** Puts the newer version of the chosen skill in, for everyone who has it. */
+  async update(row) {
+    if (!row?.newer || this.busy) return;
+    this.busy = 'Putting the newer version in';
+    this.app.redraw();
+    const problem = await this.engine.renew(row.newer);
+    Object.assign(this, { busy: '', since: this.app.clock });
+    this.note = problem ? { text: problem, fg: C.coral } : { text: `${row.name} is up to date. It counts from the next task on.`, fg: C.pitch };
+    this.app.redraw();
+  }
+
   known(name) {
-    return this.more.find((c) => c.skill.name === name)?.skill ?? this.pool.find((s) => s.name === name);
+    return this.engine.news?.fits?.find((f) => f.name === name)?.skill ?? this.more.find((c) => c.skill.name === name)?.skill ?? this.pool.find((s) => s.name === name);
   }
 
   async toggle(row) {
@@ -141,6 +161,7 @@ export class League {
         break;
       }
       case 'o': this.hunt(); break;
+      case 'u': this.update(rows[Math.min(this.at, rows.length - 1)]); break;
       case '/': if (this.agent) this.input = new Input({ placeholder: 'what it should be good at, like maps or razorpay', max: 60 }); break;
       default:
     }
@@ -186,6 +207,7 @@ export class League {
         if (move) canvas.text(4, y, `${move > 0 ? '▲' : '▼'}${Math.abs(move)}`, { fg: move > 0 ? C.pitch : C.coral, bg, bold: true });
       } else canvas.text(2, y, row.on ? '●' : '○', { fg: row.on ? C.pitch : C.dusk, bg });
       canvas.text(7, y, this.app.calm ? row.name : flap(row.name, 0.2 + this.app.clock - this.since), { fg: row.on ? C.chalk : C.grey, bg, bold: chosen }, name);
+      if (row.newer) canvas.text(5, y, '↑', { fg: row.newer.problem ? C.coral : C.sky, bg, bold: true });
       if (wide && !agent) canvas.text(cols.who, y, row.who.map((a) => a.title).join(', '), { fg: kitFor(row.who[0].id).shirt, bg }, W - cols.who - 1);
       if (!s) return void canvas.text(cols.form, y, row.from ?? (row.on ? 'no task yet' : ''), { fg: C.dusk, bg }, (wide && !agent ? cols.who : W) - cols.form - 1);
       s.last.forEach((mark, k) => canvas.text(cols.form + k, y, DOT[mark][0], { fg: DOT[mark][1], bg, bold: true }));
@@ -202,13 +224,17 @@ export class League {
     if (about) wrap(about, W - 4).slice(0, 2).forEach((text, i) => canvas.text(2, y + i, text, { fg: C.chalk }));
     const honest = 'Green passed its checks at the first try, amber after a repair, red was dropped or undone, grey had no checks. This is what happened in your projects, not proof. Tryouts are the fair test.';
     if (this.busy) canvas.text(2, y + 2, `${spin(t)} ${this.busy}`, { fg: C.sky }, W - 4);
-    else if (this.note) wrap(this.note.text, W - 4).slice(0, 2).forEach((text, i) => canvas.text(2, y + 2 + i, text, { fg: this.note.fg }));
+    else if (row?.newer && !this.note) {
+      const { problem, changed, skill, from } = row.newer;
+      const text = problem ? `A newer version is out, but it did not pass our check: ${problem}. Keep the one you have.` : `A newer version is out${changed ? `, with ${changed} changed ${changed === 1 ? 'file' : 'files'}` : ''}. It passed our check, and nobody we know has read it. Press u to take it. See what changed: github.com/${skill.repo}/compare/${from.commit.slice(0, 7)}...${skill.commit.slice(0, 7)}`;
+      wrap(text, W - 4).slice(0, 3).forEach((line, i) => canvas.text(2, y + 2 + i, line, { fg: problem ? C.coral : C.sky }));
+    } else if (this.note) wrap(this.note.text, W - 4).slice(0, 2).forEach((text, i) => canvas.text(2, y + 2 + i, text, { fg: this.note.fg }));
     else wrap(engine.checks.length || !rows.some((r) => engine.form.of(r.name)?.tasks) ? honest : `${honest} Set a check with k, or every task stays grey.`, W - 4).slice(0, about ? 3 : 4).forEach((text, i) => canvas.text(2, y + 2 + i, text, { fg: C.mist }));
     if (this.input) {
       canvas.fill(0, H - 1, W, 1, C.night);
       const end = canvas.text(1, H - 1, 'Find online ›', { fg: C.amber, bg: C.night, bold: true }) + 1;
       return this.input.draw(canvas, end, H - 1, W - end - 1, t);
     }
-    drawKeys(canvas, H - 1, [row && ['Space', agent ? (row.on ? 'take it out' : 'use it') : 'go to its agent'], ['←→', 'agent'], agent && ['o', 'find online for its tasks'], agent && ['/', 'search'], ['Esc', 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [row && ['Space', agent ? (row.on ? 'take it out' : 'use it') : 'go to its agent'], row?.newer && !row.newer.problem && ['u', 'update it'], ['←→', 'agent'], agent && ['o', 'find online for its tasks'], agent && ['/', 'search'], ['Esc', 'back']], 1, this.app);
   }
 }

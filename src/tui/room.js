@@ -86,6 +86,7 @@ export class Room {
     this.engine.on('change', this.onChange);
     this.watch = setInterval(() => this.engine.refresh(), 1000);
     this.engine.survey();
+    this.engine.seek?.();
     this.callOut();
   }
 
@@ -607,6 +608,9 @@ export class Room {
     if (!engine.tasks.length) return { text: engine.working.length ? 'The lead is planning.' : 'Start here: press p and say what the first version must do.', fg: C.chalk };
     const open = engine.tasks.filter((t) => t.status !== 'done').length;
     if (engine.working.length) return { text: `${engine.working.length} working, ${open} to go.`, fg: C.grey };
+    const ideas = engine.ideasForYou;
+    if (open && engine.seeking) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Looking for skills that fit them. Press a to start without waiting.`, fg: C.sky };
+    if (open && ideas) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. ${ideas === 1 ? 'There is 1 idea' : `There are ${ideas} ideas`} for better skills: press w to look, or a to start.`, fg: C.chalk };
     if (open) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Press a to start, or Enter for just the chosen one.`, fg: C.chalk };
     const proven = engine.checks?.length && engine.tasks.every((t) => engine.proof[t.id]?.ok);
     return { text: `All done${proven ? ', and every task passed your checks' : ''}. Press v to see what changed, or p to plan more.`, fg: C.pitch };
@@ -632,6 +636,7 @@ export class Room {
     const working = agent.status === 'working';
     drawKeys(canvas, y + 1, [
       open ? ['a', engine.auto ? 'stop auto' : 'start all'] : ['p', engine.tasks.length ? 'plan more' : 'plan'],
+      engine.ideasForYou > 0 && ['w', `better skills (${engine.ideasForYou})`],
       ['m', 'message'],
       working && ['s', 'stop'],
       ['x', 'tool and model'],

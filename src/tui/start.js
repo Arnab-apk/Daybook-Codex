@@ -7,6 +7,7 @@ import { Engine } from '../crew/engine.js';
 import { planCrew } from '../draft.js';
 import { nameCrew } from '../names.js';
 import { buildPicks, draftCrew } from '../flow.js';
+import { advise } from '../crew/advice.js';
 import { goOnline } from '../live.js';
 import { loadCatalog, loadSource, scout } from '../scout.js';
 import { hasGit } from '../setup.js';
@@ -43,10 +44,8 @@ async function createCrew(app, options, idea) {
     return { spec, scouted: pool.length, ...(await scout(spec, pool, { rivals: options.rivals, onSkill })) };
   };
   const tasks = await loadTasks();
-  // You turn this on once, by pressing o. From then on it looks by itself.
-  const mark = path.join(cacheDir(), 'online');
-  const onOnline = () => mkdir(cacheDir(), { recursive: true }).then(() => writeFile(mark, '')).catch(() => {});
-  const scouting = new Scouting({ idea, find, catalog: pool.length, online: goOnline, always: existsSync(mark), onOnline });
+  // New skills come out every day, so it looks online by itself. --offline stops that.
+  const scouting = new Scouting({ idea, find, catalog: pool.length, online: options.offline ? null : goOnline, always: !options.offline });
   for (;;) {
     const line = await app.open(scouting);
     if (!line) return null;
@@ -96,7 +95,7 @@ async function openRoom(app, dir, options) {
     await trust(dir);
   }
   const card = existsSync(path.join(dir, CARD_FILE)) ? await openCard(dir).catch(() => null) : null;
-  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, effort: options.effort, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, keep: options.keep, hop: options.hop, checks: options.checks, repairs: options.repairs }).load();
+  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, effort: options.effort, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, keep: options.keep, hop: options.hop, checks: options.checks, repairs: options.repairs, advisor: options.offline ? null : advise }).load();
   await app.open(new Room(engine, { name: card?.spec.idea ?? path.basename(dir) }));
   await engine.close();
   return engine;

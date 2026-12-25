@@ -37,6 +37,22 @@ export async function giveSkill(dir, agentId, skill) {
   return null;
 }
 
+/**
+ * Puts the newer version of a skill in the place of the one the project has.
+ * `item` is what newerSkills found. Resolves with what went wrong, or null.
+ */
+export async function renewSkill(dir, { name, from, skill, files }) {
+  const folder = path.join(dir, '.claude/skills', name);
+  const now = await readSkill(folder).catch(() => null);
+  if (!now) return `${name} is not in this project any more.`;
+  if (now.sha256 !== from.sha256) return `You changed ${name} yourself, so it stays the way it is.`;
+  await writeCrew(dir, files.files.map((f) => ({ path: `.claude/skills/${name}/${f.path}`, data: f.data })), { force: true });
+  for (const { path: old } of now.files) if (!files.files.some((f) => f.path === old)) await rm(path.join(folder, old));
+  if ((await readSkill(folder)).sha256 !== skill.sha256) return `${name} was not written completely. Try again.`;
+  await changeCard(dir, (picks) => picks.map((p) => (p.skill?.name === name ? { ...p, skill: { ...p.skill, commit: skill.commit, sha256: skill.sha256 } } : p)));
+  return null;
+}
+
 export async function takeSkill(dir, agentId, name) {
   const members = await readMembers(dir);
   const member = members.find((m) => m.id === agentId);

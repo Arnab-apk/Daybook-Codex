@@ -14,7 +14,7 @@ import { isSession } from '../harness/words.js';
 import { parseBoard, ready, setStatus } from './board.js';
 import { History } from './history.js';
 import { historyDir, readRecord, updateRecord } from './record.js';
-import { giveSkill, takeSkill } from './equip.js';
+import { giveSkill, renewSkill, takeSkill } from './equip.js';
 import { Form } from './form.js';
 import { readMembers, shapeCrew } from './shape.js';
 import { Copies } from './copies.js';
@@ -76,6 +76,8 @@ const newcomer = ({ id, title, skills, base }) => ({ id, title, skills, base, st
 const workOf = (agent) => Object.values(agent.usage).reduce((n, u) => n + u.fresh + u.writes + u.output, 0);
 
 const LAST_LINES = 12;
+/** How often it looks for new skills by itself while a project goes on. */
+const DAY = 24 * 3600_000;
 export const MOST_KEPT = 90;
 /** The work is there, but it is not in or not proven yet. */
 const FINISHED = ['clash', 'handin', 'check', 'newcheck', 'unchecked'];
@@ -102,7 +104,7 @@ export class Engine extends EventEmitter {
    * allows the other tool instead of waiting. Leave these five out to do what
    * this crew did last time.
    */
-  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, effort = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck } = {}) {
+  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, effort = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck, advisor = null } = {}) {
     super();
     Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, wantedEffort: effort, permission, mode, ecoModels, turn, look });
     this.samples = Object.fromEntries(Object.keys(HARNESSES).map((id) => [id, []]));
@@ -117,6 +119,8 @@ export class Engine extends EventEmitter {
     this.isolate = isolate;
     Object.assign(this, { check, wantedChecks: checks, repairs, checks: [], proof: {} });
     Object.assign(this, { keep, hop, held: new Set(), blind: new Set(), asking: {} });
+    // Looks for better skills: when a plan is ready, and once a day.
+    Object.assign(this, { advisor, news: null, seeking: null, sought: 0, seen: [] });
     this.litter = [];
     this.agents = [];
     this.tasks = [];
@@ -167,6 +171,8 @@ export class Engine extends EventEmitter {
     this.isolate ??= saved?.isolate === true;
     this.keep = Math.max(0, Math.min(MOST_KEPT, Math.trunc(Number(this.keep ?? saved?.keep)) || 0));
     this.hop ??= saved?.hop === true;
+    this.sought = Number(saved?.sought) || 0;
+    this.seen = Array.isArray(saved?.seen) ? saved.seen.filter((n) => typeof n === 'string').slice(-200) : [];
     this.repairs = Math.max(0, Math.min(MOST_REPAIRS, Math.trunc(Number(this.repairs ?? saved?.repairs)) || 0));
     // From you or from the cache. Never from the project or its crew card.
     const known = Array.isArray(saved?.checks) ? saved.checks : [];
@@ -440,6 +446,7 @@ export class Engine extends EventEmitter {
     agent.reserved = cap;
     agent.usedEffort = this.effortOf(agent);
     if (!session) Object.assign(agent, { sessionCost: 0, allow: [] });
+    const planned = agent.id === LEAD ? this.tasks.map((t) => t.id + t.title).join() : null;
     const stop = new AbortController();
     Object.assign(agent, { status: 'working', ask: null, now: 'thinking', session, startedAt: Date.now(), stop, files: new Set() });
     const problem = await this.ready(agent, session);
@@ -537,6 +544,8 @@ export class Engine extends EventEmitter {
     await this.settle(agent, outcome);
     await this.save();
     this.changed();
+    // The plan is known now, and nobody has built anything yet.
+    if (planned !== null && planned !== this.tasks.map((t) => t.id + t.title).join()) this.seek({ plan: true });
     // With a level to keep, the next turn waits for the new numbers.
     if (!this.closed && this.keep) await this.survey();
     else if (!this.closed) this.survey();
@@ -812,6 +821,60 @@ export class Engine extends EventEmitter {
     if (problem) return problem;
     for (const m of await readMembers(this.dir)) Object.assign(this.agent(m.id) ?? {}, { skills: m.skills });
     this.log(agent, 'you', on ? `Use ${skill.name} from your next task on.` : `Stop using ${skill.name}.`);
+    this.changed();
+    return null;
+  }
+
+  /**
+   * Looks for skills that fit the plan better and for newer versions of the
+   * ones in use. Costs no tokens and changes nothing. By itself once a day.
+   */
+  async seek({ plan = false } = {}) {
+    if (!this.advisor || this.closed) return;
+    if (!plan && (this.seeking || Date.now() - this.sought < DAY || !this.tasks.some((t) => t.status !== 'done'))) return;
+    this.seeking?.abort();
+    const stop = (this.seeking = new AbortController());
+    this.changed();
+    let news = null;
+    try {
+      news = await this.advisor(this.dir, { agents: this.agents, tasks: this.tasks, form: this.form, skip: plan ? [] : this.seen, signal: stop.signal });
+    } catch {
+      // Only a nice thing to have. The crew works without it.
+    }
+    if (this.seeking !== stop) return;
+    this.seeking = null;
+    if (!news || this.closed) return this.changed();
+    this.news = news;
+    this.sought = Date.now();
+    await this.save();
+    const newer = news.newer.filter((n) => !n.problem);
+    const words = [news.fits.length && `${news.fits.length} ${news.fits.length === 1 ? 'skill fits' : 'skills fit'} ${plan ? 'this plan' : 'your open tasks'}`, newer.length && `${newer.length} of yours ${newer.length === 1 ? 'has' : 'have'} a newer version`].filter(Boolean).join(', and ');
+    if (words) this.say(`${words[0].toUpperCase()}${words.slice(1)}. Press w to look${plan ? ', before the work starts' : ''}.`);
+    this.changed();
+  }
+
+  /** How many suggestions nobody has looked at yet. */
+  get ideasForYou() {
+    return this.news && !this.news.read ? this.news.fits.length + this.news.newer.filter((n) => !n.problem).length : 0;
+  }
+
+  /** You saw the suggestions. The daily look does not bring up the same ones again. */
+  sawNews() {
+    if (!this.news || this.news.read) return;
+    this.news.read = true;
+    this.seen = [...new Set([...this.seen, ...this.news.fits.map((f) => f.name)])].slice(-200);
+    this.save();
+  }
+
+  /** Takes the newer version of a skill, for everyone who has it. Resolves with what went wrong, or null. */
+  async renew(item) {
+    const busy = this.working.find((a) => a.skills.includes(item.name));
+    if (busy) return `${busy.title} is using it. Wait, or stop it with s.`;
+    if (item.problem) return `Not safe: ${item.problem}`;
+    const problem = await renewSkill(this.dir, item).catch((error) => error.message.split('\n')[0]);
+    if (problem) return problem;
+    this.news = { ...this.news, newer: this.news.newer.filter((n) => n !== item) };
+    for (const a of this.agents) if (a.skills.includes(item.name)) this.log(a, 'you', `Use the newer ${item.name} from your next task on.`);
     this.changed();
     return null;
   }
@@ -1245,13 +1308,14 @@ export class Engine extends EventEmitter {
   save() {
     const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, effort: a.effort, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, loose: a.loose === true, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
-    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop } }).catch(() => {});
+    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop, sought: this.sought, seen: this.seen } }).catch(() => {});
   }
 
   /** Stops everyone and waits, so nothing keeps spending after the app closes. */
   async close() {
     this.closed = true;
     this.auto = false;
+    this.seeking?.abort();
     const busy = this.working;
     for (const a of busy) a.stop?.abort();
     for (let i = 0; i < 120 && this.working.length; i++) await new Promise((r) => setTimeout(r, 50));

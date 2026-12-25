@@ -21,6 +21,7 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
 | **Runs a crew** | Agents work through one task list, each with the skills that won |
+| [**Matches skills to your plan**](#get-better-skills-before-the-work-starts) (0.4.0) | When the plan is ready, it looks for skills that fit those tasks, for new ones online and for newer versions of yours |
 | [**Ranks skills while they work**](#see-which-skills-really-help) (0.4.0) | A league table that moves with every finished task, and skills you can swap in the middle of a project |
 | [**Fits the crew to your project**](#change-who-is-in-the-crew) (0.4.0) | Agents with names and jobs of their own, like Live Map or Payments, and the lead changes them while it plans |
 | [**Works with any provider**](#use-it-without-a-subscription) (0.4.0) | Claude Code, Codex, or OpenCode with an NVIDIA, OpenRouter, Groq or Gemini key, a model on your own computer, or a free one |
@@ -179,6 +180,20 @@ The names come from your idea: a bus tracker gets a Live Map, an expense splitte
 
 Nobody who has worked or has a task is removed, and a file in `.claude/agents` that you changed is left alone.
 
+### Get better skills before the work starts
+
+Your idea is one line, but the plan says what really has to be built. So when the lead has written the tasks, and before anyone builds, CrewDraft looks again. It costs no tokens and takes about half a minute. You can start with `a` without waiting.
+
+It compares the words of your tasks with each skill's own text, and looks for three things:
+
+- **Skills that fit your tasks**, from the hand-picked list and from online, at most two for each agent. You see which task, and why: "fits T2: maplibre, map".
+- **New skills**: people publish more every day, so it looks again once a day while tasks are open.
+- **Newer versions** of the skills you use. A `↑` stands next to them. You see how many files changed and where to read them, and `u` puts the new version in.
+
+Press `w` to look. `Space` uses a skill, and it counts from the next task on. Everything goes through the safety check first, and nothing is used before you say so. When nothing fits, it says nothing: more skills are not better, because each one costs tokens on every run.
+
+Matching words is a good hint, not proof. Tryouts and your checks are the proof. To stop looking online, start with `--offline`.
+
 ### See which skills really help
 
 Press `w`. Every finished task counts for the skills its agent had:
@@ -321,7 +336,7 @@ Run `crewdraft` in your project, go through the steps, and type that folder when
 
 ### Find more skills online
 
-Press `o` while you look at the suggestions. CrewDraft asks the public directory at [skills.sh](https://skills.sh), through its own `skills` program, for the topics it sees in your idea, in fixed words such as "websocket" or "storefront". Your idea itself is not sent. Skills about something else, like marketing, scraping or one shop system, stay out unless your idea names it. With `/` you search for words of your own, and those are sent. Once you have pressed `o`, it looks by itself the next time.
+It looks by itself when you start a project, and `o` looks again. CrewDraft asks the public directory at [skills.sh](https://skills.sh), through its own `skills` program, for the topics it sees in your idea, in fixed words such as "websocket" or "storefront". Your idea itself is not sent. Skills about something else, like marketing, scraping or one shop system, stay out unless your idea names it. With `/` you search for words of your own, and those are sent. `--offline` turns all of this off.
 
 Each skill is fetched at a fixed commit and goes through the same checks as every skill from outside the catalog. The ones that fail are left out. The rest join the list switched **off**, with the number of installs. Many installs mean that it is popular, not that it is good or safe, so read what you switch on. `Space` puts it in.
 
@@ -423,6 +438,7 @@ crewdraft accounts                                          # connect, and see w
 | `--plain` | Plain text, no full-screen app | |
 | `--calm` | No animations | |
 | `--mute` | No sound when an agent needs you, and no voice | |
+| `--offline` | Do not look for new skills or newer versions | |
 | `--talk` | The crew reads its answers and questions aloud | only when you spoke to it |
 | `-y`, `--yes` | Accept the suggestions, ask nothing | |
 | `--json` | Print the result as JSON | |
