@@ -39,8 +39,8 @@ export function updateRecord(dir, changes) {
   return job;
 }
 
-/** Files that make Claude Code or Codex run commands or start servers by themselves. */
-const ACTIVE = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.codex/config.toml', '.codex/hooks.json', '.codex/rules'];
+/** Files that make Claude Code, Codex or OpenCode run commands or start servers by themselves. */
+const ACTIVE = ['opencode.json', 'opencode.jsonc', '.opencode', '.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.codex/config.toml', '.codex/hooks.json', '.codex/rules'];
 export const activeFiles = (dir) => ACTIVE.filter((f) => existsSync(path.join(dir, f)));
 
 export const isTrusted = async (dir) => (await readRecord(dir)).trusted === true;

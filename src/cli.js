@@ -33,7 +33,8 @@ ${bold('Commands')}
   tokens analyze    Show crew token counts and cache hit rates (also cache stats)
   tour              Take the one-minute tour. Free
   open              Open the control room of the crew in this folder
-  accounts          Connect Claude Code and Codex, and see what is left
+  accounts          Connect Claude Code, Codex and other providers, and see
+                    what is left
   scout "idea"      Only find skills that fit. Free, changes nothing
   tryout "idea"     Find skills and test them. Changes nothing
   use <card>        Set up a crew from a card: a file, a link or owner/repo
@@ -58,9 +59,9 @@ ${bold('Tryouts')} (these use your Claude or Codex plan, or credits)
   --parallel <n>       Runs at the same time, 1 to 8. Default 3
 
 ${bold('Crew')}
-  --agent <name>       claude or codex. Who runs the crew, and who does the
-                       tryouts if you run any. You can also choose
-                       in the app, for each agent
+  --agent <name>       claude, codex or opencode. Who runs the crew, and who
+                       does the tryouts if you run any (not opencode yet).
+                       You can also choose in the app, for each agent
   --mode <name>       balanced (default), eco, adaptive or performance
   --eco-claude <m>    Optional Claude model for new eco tasks
   --eco-codex <m>     Optional Codex model for new eco tasks
@@ -74,6 +75,8 @@ ${bold('Crew')}
   --repairs <n>        How often an agent may fix a failed check by itself,
                        0 to 3. Default 0: it waits for your yes
   --crew-model <m>     Model for the crew. Default: the one it picks itself
+  --effort <level>     How hard it thinks: a level the model has, like low or
+                       high, or auto to choose one for each task
   --permission <mode>  auto (risky steps are reviewed first), acceptEdits (you
                        are asked about them) or manual (you are asked about
                        every change). Default auto
@@ -113,6 +116,7 @@ const OPTIONS = {
   check: { type: 'string', multiple: true },
   repairs: { type: 'string' },
   'crew-model': { type: 'string' },
+  effort: { type: 'string' },
   permission: { type: 'string', default: 'auto' },
   plain: { type: 'boolean', default: false },
   calm: { type: 'boolean', default: false },
@@ -187,7 +191,7 @@ const scoutJson = (spec, { slots, removed, scouted }) => ({
 });
 
 /** Tryouts run on what the crew will run on, or on what is there. */
-const tester = (flags) => RUNNERS[flags.agent ?? (installed().includes('claude') ? 'claude' : installed()[0] ?? 'claude')];
+const tester = (flags) => RUNNERS[flags.agent] ?? RUNNERS[installed().find((id) => RUNNERS[id]) ?? 'claude'];
 
 /** `500k` or `2M`. */
 function tokenBudget(flags) {
@@ -405,7 +409,7 @@ async function appCommand(command, idea, flags) {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, parallel, testOn, model: flags.model,
     budget: usd, tokenBudget: tokens, mode: flags.mode, isolate: flags.isolate, keep: flags.keep, hop: flags.switch, checks: flags.check, repairs: flags.repairs, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
-    harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
+    harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, effort: flags.effort ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
   const last = await startApp(options, { tour: command === 'tour', accounts: command === 'accounts', idea });
@@ -421,6 +425,7 @@ export async function main(argv) {
   }
   const { values: flags, positionals } = parsed;
   if (flags.agent && !isHarness(flags.agent)) throw new UsageError(`--agent must be one of: ${Object.keys(HARNESSES).join(', ')}`);
+  if (flags.effort !== undefined && !/^[a-z]{2,12}$/.test(flags.effort)) throw new UsageError('--effort needs a level like low, medium or high, or auto.');
   if (!MODES.includes(flags.mode)) throw new UsageError('Choose --mode ' + MODES.join(', '));
   for (const key of ['eco-claude', 'eco-codex']) {
     if (flags[key] !== undefined && !/^[\w][\w.@:/-]{0,79}$/.test(flags[key])) throw new UsageError('Invalid model for --' + key);

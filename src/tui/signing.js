@@ -86,6 +86,6 @@ export class Signing {
     this.input.draw(canvas, 3, boxY + 1, W - 6, t);
     if (this.problem) wrap(this.problem.message.replace(/\nNothing was changed.*$/s, '').replace(/\n- /g, ' '), W - 2).slice(0, 2).forEach((line, i) => canvas.text(1, boxY + 3 + i, line, { fg: C.coral }));
     else canvas.text(1, boxY + 3, 'Nothing has been written yet.', { fg: C.grey });
-    drawKeys(canvas, H - 1, [['Enter', 'set it up'], this.runners.length > 1 && ['Tab', 'Claude or Codex'], this.problem?.paths && ['Ctrl+F', 'replace those files'], ['Esc', 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [['Enter', 'set it up'], this.runners.length > 1 && ['Tab', 'other tool'], this.problem?.paths && ['Ctrl+F', 'replace those files'], ['Esc', 'back']], 1, this.app);
   }
 }

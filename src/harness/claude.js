@@ -24,11 +24,12 @@ export function explain(text) {
   return /unknown option|unknown argument/i.test(text) ? 'Your Claude Code is too old for this. Update it with: claude update' : line;
 }
 
-export function turnArgs({ role, session, perTurn, model, permission = 'auto', allow = [] }) {
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-mode', permission, '--permission-prompts', 'none', '--max-budget-usd', String(perTurn)];
+export function turnArgs({ role, session, perTurn, model, effort, permission = 'auto', allow = [] }) {
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', permission, '--permission-prompts', 'none', '--max-budget-usd', String(perTurn)];
   if (role) args.push('--agent', `crew-${role}`); // The lead is a plain session.
   if (isSession(session)) args.push('--resume', session);
   if (model) args.push('--model', model);
+  if (/^[a-z]{2,12}$/.test(effort ?? '')) args.push('--effort', effort);
   for (const rule of allow) args.push('--allowedTools', rule);
   return args;
 }
@@ -100,6 +101,7 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
     let result = null;
     let model = null;
     let answered = false;
+    let since = Date.now(); // When the model was asked, for its speed.
     let blocked = null; // When a used-up plan limit resets, if that is what stopped it.
     const denials = new Map();
 
@@ -126,6 +128,14 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
         return;
       }
       if (isSession(e.session_id) && e.session_id !== session) onEvent({ type: 'session', id: (session = e.session_id) });
+      if (e.type === 'stream_event') {
+        if (e.event?.type !== 'message_delta' || e.parent_tool_use_id) return;
+        onEvent({ type: 'speed', tokens: e.event.usage?.output_tokens ?? 0, seconds: (Date.now() - since) / 1000 });
+        since = Date.now();
+        return;
+      }
+      // It works on after the start, and after each answer from a tool.
+      if ((e.type === 'system' && e.subtype === 'init') || (e.type === 'user' && !e.parent_tool_use_id)) since = Date.now();
       if (e.type === 'assistant') answered = true;
       if (e.type === 'system' && e.subtype === 'init' && e.model) onEvent({ type: 'model', text: (model = e.model) });
       // Messages with a parent belong to a helper the agent started itself.
@@ -228,7 +238,7 @@ function askUsage(program, timeout) {
       if (e.type !== 'control_response') return;
       const { request_id: id, response = {}, subtype } = e.response ?? {};
       waiting.delete(id);
-      if (subtype === 'success' && id === 'hello') found.models = (response.models ?? []).map((m) => ({ id: m.value, title: m.displayName ?? m.value, name: m.resolvedModel ?? null, about: short(String(m.description ?? '').split(' · ').slice(0, 2).join(' · '), 80) }));
+      if (subtype === 'success' && id === 'hello') found.models = (response.models ?? []).map((m) => ({ id: m.value, title: m.displayName ?? m.value, name: m.resolvedModel ?? null, efforts: m.supportedEffortLevels ?? [], about: short(String(m.description ?? '').split(' · ').slice(0, 2).join(' · '), 80) }));
       if (subtype === 'success' && id === 'usage') {
         found.plan = response.subscription_type ?? null;
         const { five_hour: day, seven_day: week } = response.rate_limits ?? {};

@@ -1,8 +1,9 @@
-// The tools that can run an agent. To add one, export the same things as these two.
+// The tools that can run an agent. To add one, export the same things as these.
 import * as claude from './claude.js';
 import * as codex from './codex.js';
+import * as opencode from './opencode.js';
 
-export const HARNESSES = { claude, codex };
+export const HARNESSES = { claude, codex, opencode };
 export const isHarness = (id) => Object.hasOwn(HARNESSES, id);
 export const PERMISSIONS = ['auto', 'acceptEdits', 'manual'];
 
@@ -19,5 +20,10 @@ export function modelName(name) {
   if (c) return `${c[1][0].toUpperCase()}${c[1].slice(1)}${c[2] ? ` ${c[2]}${c[3] ? `.${c[3]}` : ''}` : ''}`;
   const g = id.match(/^gpt-([\d.]+)(?:-(.+))?$/i);
   if (g) return `GPT-${g[1]}${g[2] ? ` ${g[2].split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')}` : ''}`;
-  return id;
+  // `openrouter/qwen/qwen4-coder:free` is Qwen4 Coder to a person.
+  return id.includes('/') ? id.split('/').at(-1).replace(/[:-]free$/, '').split(/[-_]/).map((w) => w && w[0].toUpperCase() + w.slice(1)).join(' ') : id;
 }
+
+/** From least to most work for the model. Each program has its own set, and this only sorts them. */
+export const LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+export const sortLevels = (list = []) => LEVELS.filter((l) => list.includes(l));

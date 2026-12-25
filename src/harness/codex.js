@@ -177,7 +177,7 @@ export function readLimits({ rateLimits, rateLimitsByLimitId } = {}) {
 }
 
 /** Runs one turn. Resolves with how it ended, and never rejects. */
-export async function runTurn(prompt, { cwd, role, session = null, model, permission = 'auto', perTurn = Infinity, allow = [], signal, onEvent = () => {} }) {
+export async function runTurn(prompt, { cwd, role, session = null, model, effort = null, permission = 'auto', perTurn = Infinity, allow = [], signal, onEvent = () => {} }) {
   const program = locate();
   if (!program) return { kind: 'failed', text: MISSING, session, tokens: 0 };
   const allowed = new Set(allow);
@@ -188,6 +188,7 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
   let used = null;
   let base = null;
   let previous, usage;
+  let since = Date.now(); // When the model was asked, for its speed.
   let answer = '';
   let ended = null; // Set when we stop the turn ourselves, and why.
   let usedModel = null;
@@ -232,7 +233,7 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
         return;
       }
       if (params.threadId && thread && params.threadId !== thread) return; // A helper it started.
-      if (method === 'turn/started') turn = params.turn.id;
+      if (method === 'turn/started') [turn, since] = [params.turn.id, Date.now()];
       if (method === 'thread/tokenUsage/updated') {
         const counters = params.tokenUsage;
         const total = fresh(counters?.total);
@@ -244,6 +245,10 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
           previous = active ? (last ? difference(current, last) : null) : current;
         }
         if (active) usage = previous ? difference(current, previous) : null;
+        if (active && counters?.last) {
+          onEvent({ type: 'speed', tokens: counters.last.outputTokens ?? 0, seconds: (Date.now() - since) / 1000 });
+          since = Date.now();
+        }
         // A resumed session first repeats what earlier turns used.
         base ??= active ? total - fresh(counters?.last ?? counters?.total) : total;
         used = total - base;
@@ -257,6 +262,8 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
       }
       if (method === 'item/completed') {
         const { item } = params;
+        // It goes on when the tool has answered.
+        if (['commandExecution', 'fileChange', 'mcpToolCall', 'webSearch'].includes(item.type)) since = Date.now();
         if (item.type === 'agentMessage' && item.text?.trim()) onEvent({ type: 'text', text: (answer = item.text.trim()) });
         if (item.status === 'declined' && !ended) {
           refused.push(item);
@@ -281,7 +288,7 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
     onEvent({ type: 'session', id: thread });
     onEvent({ type: 'model', text: (usedModel = opened.model) });
     if (!ended) {
-      await server.ask('turn/start', { threadId: thread, input: [{ type: 'text', text: prompt }] });
+      await server.ask('turn/start', { threadId: thread, input: [{ type: 'text', text: prompt }], ...(/^[a-z]{2,12}$/.test(effort ?? '') && { effort }) });
       const result = await Promise.race([done, server.closed.then(() => null)]);
       if (ended) outcome = ended;
       else if (!result) outcome = { kind: 'failed', text: server.reason() };
@@ -336,7 +343,7 @@ export async function look({ timeout = 20_000 } = {}) {
     if (account.value) found.signedIn = Boolean(account.value.account) || account.value.requiresOpenaiAuth === false;
     if (usage.value) Object.assign(found, readLimits(usage.value));
     found.plan ??= account.value?.account?.planType ?? null;
-    found.models = (models.value?.data ?? []).filter((m) => !m.hidden).map((m) => ({ id: m.id, title: m.displayName ?? m.id, name: m.model, about: short(m.description, 80), normal: m.isDefault === true }));
+    found.models = (models.value?.data ?? []).filter((m) => !m.hidden).map((m) => ({ id: m.id, title: m.displayName ?? m.id, name: m.model, about: short(m.description, 80), efforts: (m.supportedReasoningEfforts ?? []).map((r) => r.reasoningEffort), normal: m.isDefault === true }));
   } catch (error) {
     found.problem = short(error.message, 120);
   }

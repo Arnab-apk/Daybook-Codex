@@ -25,5 +25,5 @@ test('npm uses your home folder when the usual place is closed', () => {
 });
 
 test('what gets installed is the real thing', () => {
-  assert.deepEqual(Object.values(HARNESSES).map((h) => h.pack), ['@anthropic-ai/claude-code', '@openai/codex']);
+  assert.deepEqual(Object.values(HARNESSES).map((h) => h.pack), ['@anthropic-ai/claude-code', '@openai/codex', 'opencode-ai']);
 });

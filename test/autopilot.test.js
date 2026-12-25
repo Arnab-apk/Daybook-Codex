@@ -13,7 +13,7 @@ const HOUR = 3600_000;
 
 /** used: what each tool has used of its 5 hours and its week. Change it during a test. */
 async function pilot(t, tasks, script, { used, signedIn = {}, ...options } = {}) {
-  const env = { CREWDRAFT_AGENT: FAKE('nothing.mjs'), CREWDRAFT_CODEX: FAKE('nothing.mjs') };
+  const env = { CREWDRAFT_AGENT: FAKE('nothing.mjs'), CREWDRAFT_CODEX: FAKE('nothing.mjs'), CREWDRAFT_OPENCODE: FAKE('nothing.mjs') };
   const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
   Object.assign(process.env, env);
   t.after(() => Object.entries(before).forEach(([k, v]) => (v === undefined ? delete process.env[k] : (process.env[k] = v))));

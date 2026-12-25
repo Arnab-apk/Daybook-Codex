@@ -128,6 +128,16 @@ that exports the same few things: `locate`, `runTurn`, `look`, `sessionArgs`,
 - **Moving an agent** starts a new session. It gets its task again, plus the
   last steps of the agent before it.
 
+#### OpenCode
+
+One `opencode run --format json` for each turn, with the prompt on its input. Our rules go in through `OPENCODE_CONFIG_CONTENT` as an agent of our own, so a project's settings cannot loosen them and your own providers keep working. When it may not do something, the run ends there and you see it in full. A yes adds exactly that command, but only when the line has one part: OpenCode judges each part of a line alone, so two allowed parts could be combined in another way. Helpers are off, because they would have rules of their own.
+
+It reports tokens and, for some providers, dollars. Tokens count against the token limit and dollars against the dollar limit. We never turn one into the other. Since a key can cost money for each word, agents are never moved there automatically.
+
+#### Levels and speed
+
+The levels come from the programs (`supportedEffortLevels`, `supportedReasoningEfforts` and `variants`), so there is no list of ours to go stale. Speed is output tokens, thinking included, divided by the time from asking to the end of an answer. Time spent in tools is left out. Only totals per model are kept, in the cache folder.
+
 ### Keeping part of a plan
 
 The spending limit is about money. A plan has another limit, shared with everything

@@ -9,6 +9,23 @@ export function chooseMode(mode, task, remaining) {
   return 'balanced';
 }
 
+const HARD = /\b(migrations?|security|concurrency|architecture|auth\w*|log-?ins?|payments?|billing|permissions?|encryption|race|real-?time|sync|algorithm|parser)\b/i;
+const EASY = /\b(readme|docs?|rename|typos?|formatting|comments?|copy|text|colou?rs?|icons?|placeholder)\b/i;
+
+/**
+ * How hard the model should think about a task, from the levels it has. Starts
+ * low where that is enough and goes one up with every failed check, so the
+ * strong level is only paid for where it is needed.
+ */
+export function autoEffort(levels, task, tries = 0) {
+  const usual = levels.filter((l) => ['low', 'medium', 'high', 'xhigh', 'max'].includes(l));
+  if (!usual.length) return null;
+  // The plan decides about everything after it.
+  const wish = !task || HARD.test(task.title) || task.after?.length >= 3 ? 'high' : EASY.test(task.title) ? 'low' : 'medium';
+  const at = usual.includes(wish) ? usual.indexOf(wish) : Math.floor((usual.length - 1) / 2);
+  return usual[Math.min(usual.length - 1, at + tries)];
+}
+
 export function allocation(meter, reserved, mode, task) {
   const available = Math.max(0, meter.limit - meter.spent - reserved);
   const selected = chooseMode(mode, task, available / meter.limit);

@@ -11,12 +11,12 @@ export function whyNone(limits) {
   if (!limits || (limits.looking && !limits.signedIn)) return 'checking';
   if (!limits.installed) return 'not installed';
   if (limits.signedIn === false) return 'not connected';
-  return limits.problem ? 'could not ask' : 'limits not shared';
+  return limits.problem ? 'could not ask' : limits.note ?? 'limits not shared';
 }
 
 /** One short line: `Claude  5h 62%  week 81%`. Returns the end. */
 export function drawLeft(canvas, x, y, name, limits, width = canvas.width) {
-  let at = canvas.text(x, y, name.padEnd(7), { fg: C.chalk }, width - x);
+  let at = canvas.text(x, y, name.length > 6 ? `${name} ` : name.padEnd(7), { fg: C.chalk }, width - x);
   if (!limits?.windows.length) return canvas.text(at, y, whyNone(limits), { fg: limits?.signedIn === false ? C.coral   : C.mist }, width - at);
   for (const w of limits.windows) {
     const n = left(w);

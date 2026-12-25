@@ -48,7 +48,7 @@ async function createCrew(app, options, idea) {
     const { spec, slots } = line;
     // The one the crew will run on comes first. Tab switches to the other.
     const first = options.testOn ?? 'claude';
-    const choices = (line.tryouts ? [first, ...installed().filter((id) => id !== first)] : []).map((harness) => {
+    const choices = (line.tryouts ? [first, ...installed().filter((id) => id !== first && RUNNERS[id])] : []).map((harness) => {
       const heats = planHeats(slots, tasks, harness).filter((h) => !options.only || options.only.includes(h.need));
       const runner = RUNNERS[harness];
       const model = (harness === first && options.model) || runner.model;
@@ -88,7 +88,7 @@ async function openRoom(app, dir, options) {
     await trust(dir);
   }
   const card = existsSync(path.join(dir, CARD_FILE)) ? await openCard(dir).catch(() => null) : null;
-  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, keep: options.keep, hop: options.hop, checks: options.checks, repairs: options.repairs }).load();
+  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, effort: options.effort, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, keep: options.keep, hop: options.hop, checks: options.checks, repairs: options.repairs }).load();
   await app.open(new Room(engine, { name: card?.spec.idea ?? path.basename(dir) }));
   await engine.close();
   return engine;

@@ -68,7 +68,7 @@ function pause(text) {
   });
 }
 
-/** Installs Claude Code or Codex with npm. Resolves with a problem, or null. */
+/** Installs one of the tools with npm. Resolves with a problem, or null. */
 export async function installHarness(id) {
   const { title, pack, install, locate } = HARNESSES[id];
   const npm = find('npm');

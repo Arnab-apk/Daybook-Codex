@@ -9,7 +9,7 @@
   <a href="https://github.com/Arnab-apk/crewdraft/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-465469"></a>
 </p>
 
-Give Claude Code or Codex the same task with and without a skill. CrewDraft compares the checks each run passes and what it costs. Then you can assign the selected skills to **Claude Code or Codex** agents, review changes and track token usage in one terminal.
+Give Claude Code or Codex the same task with and without a skill. CrewDraft compares the checks each run passes and what it costs. Then you can assign the selected skills to agents on **Claude Code, Codex or any provider OpenCode knows**, review changes and track token usage in one terminal.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/crewdraft/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
 
@@ -20,7 +20,9 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 | | |
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
-| **Runs a crew** | Claude Code and Codex agents work through one task list, each with the skills that won |
+| **Runs a crew** | Agents work through one task list, each with the skills that won |
+| [**Works with any provider**](#use-it-without-a-subscription) (next version) | Claude Code, Codex, or OpenCode with an NVIDIA, OpenRouter, Groq or Gemini key, a model on your own computer, or a free one |
+| [**Chooses how hard to think**](#save-tokens-without-losing-quality) (next version) | Each model's own levels, its speed on your computer, and `auto` that starts low and goes up when a check fails |
 | **Shows usage** | Model, cost, tokens and what is left of your 5-hour and weekly limits |
 | **Lets you undo** | Read what each agent changed and take it back |
 | [**Runs your checks**](#make-sure-a-task-really-works) (0.3.0) | A task counts as done only when the commands you chose pass |
@@ -28,7 +30,7 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 | [**Saves plan for you**](#keep-some-of-my-plan-for-myself) (0.3.0) | Stops starting work below the level you choose, and goes on after the reset |
 | [**Tests skills on Codex**](#test-skills-on-codex) (0.3.0) | Compares them with plain Codex, with a limit in tokens |
 
-Features marked "0.3.0" need that version or newer. Check yours with `crewdraft --version`. If npm does not have it yet, [install the development version](#install).
+Features marked "0.3.0" need that version or newer, and "next version" is what comes after it. Check yours with `crewdraft --version`. If npm does not have it yet, [install the development version](#install).
 
 ## Install
 
@@ -97,7 +99,7 @@ In the [meal booking task](https://github.com/Arnab-apk/crewdraft/tree/main/task
 | --- | --- |
 | Take the tour, scout skills or select by match | No model account |
 | Compare a skill with a baseline | [Claude Code](https://claude.com/claude-code), or a recent [Codex CLI](https://developers.openai.com/codex/cli) |
-| Run a crew and review its work | Claude Code, [Codex CLI](https://developers.openai.com/codex/cli) or both |
+| Run a crew and review its work | Claude Code, [Codex CLI](https://developers.openai.com/codex/cli) or [OpenCode](https://opencode.ai) |
 | Inspect saved usage and handovers | A local crew record |
 
 ## Your first crew
@@ -120,7 +122,7 @@ crewdraft "food waste tracker for my hostel"
 
 **2. Run the tryouts, if you want.** You see the limit first and change it with `+` and `-`. `Tab` tests on Codex instead of Claude Code. `Enter` starts. Each skill does the same task as the same agent without it, and hidden checks score the work.
 
-**3. Set up the crew.** `Tab` chooses Claude Code or Codex. Then choose the folder and press `Enter`. Your own files are never replaced unless you press `Ctrl+F`.
+**3. Set up the crew.** `Tab` chooses who runs it. Then choose the folder and press `Enter`. Your own files are never replaced unless you press `Ctrl+F`.
 
 **4. Build.** The control room opens. Press `p`, say what the first version must do, and press `Enter`. When the plan is there, press `a` to start everything.
 
@@ -144,7 +146,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `y` `n` | Allow or refuse what it asks |
 | `r` | Run a failed check again, without using your plan |
 | `m` | Send a message, also while it works |
-| `o` | Open its full Claude Code or Codex session, then come back |
+| `o` | Open its full session in its own tool, then come back |
 | **Look closer** | |
 | `t` | See fresh input, cache reads and writes, output and cache hit rates |
 | `v` | See what it changed, and undo it |
@@ -152,7 +154,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `↑` `↓` | Choose a task |
 | `PgUp` `PgDn` | Read back what it did |
 | **Set up** | |
-| `x` | Choose Claude Code or Codex, and the model |
+| `x` | Choose the tool, the model and its quality |
 | `c` | Connect your accounts |
 | `k` | Choose checks, like `npm test`, that must pass before a task is done |
 | `i` | Give each new task its own copy of the project, or stop that |
@@ -177,6 +179,26 @@ Press `/` in the control room. A list opens and gets shorter while you type. `Ta
 - `/limits 20` keeps 20% of your plan free
 
 Press `Ctrl+T` in any text field to speak. In the control room it opens a message to the chosen agent. CrewDraft does not listen itself: it uses the dictation of your computer. On Windows it opens voice typing for you, which needs the internet and sends your voice to Microsoft. On a Mac, press your dictation key when it asks. Nothing is sent until you press `Enter`, and spoken words can never answer an agent's question by accident.
+
+### Use it without a subscription
+
+Press `x`, then `Tab` until you see **OpenCode**. If it is missing, `crewdraft accounts` installs it. It lists its free models right away, and `c` adds a key for any provider it knows, such as NVIDIA, OpenRouter, Groq or Gemini. Models that run on your own computer with Ollama show up too. Press `/` to search the list.
+
+- Keys stay in OpenCode. CrewDraft never sees them.
+- **Free models can keep what you send and learn from it.** Which ones do changes, so look at [OpenCode's own list](https://opencode.ai/docs/zen/) first, and do not use them for private code.
+- OpenCode has no sandbox. In `auto` it runs tests, scripts and installs for your project by itself, and asks for everything else. To be asked about every command, start with `--permission acceptEdits`.
+- Both limits count here: tokens, and dollars when the provider says what it costs. Agents never move to OpenCode by themselves.
+- Smaller models make more mistakes. Choose a check with `k`, so a task only counts when it really works.
+
+Tryouts still need Claude Code or Codex. Without them, skills are picked by match.
+
+### Save tokens without losing quality
+
+Press `x` and choose the quality with `←` `→`. You see the levels that this model really has, as its own program lists them, and how fast it was on your computer in tokens per second. Or start with `crewdraft open --effort auto`.
+
+`auto` picks a level for each task: low for small ones like texts, high for logins, payments and the plan, and medium for the rest. When a task fails your check, the next try goes one level up. So you pay for the strong level only where it is needed. This protects quality as well as your checks do, so set one with `k`.
+
+These help too: checks run on your computer and use no tokens, each agent loads only its own skills, and sessions continue so that most input comes from cache. `t` shows how much.
 
 ### Use Codex instead of Claude
 
@@ -248,7 +270,7 @@ Start with `crewdraft --permission <mode>`:
 
 | Mode | What it means |
 | --- | --- |
-| `auto` | Claude Code and Codex review risky steps themselves. What they refuse comes to you. This is the default |
+| `auto` | Claude Code and Codex review risky steps themselves, and OpenCode follows a short list. What they refuse comes to you. This is the default |
 | `acceptEdits` | They edit files alone, and ask you about risky commands |
 | `manual` | They ask about every change. Slow, but nothing surprises you |
 
@@ -331,6 +353,7 @@ crewdraft accounts                                          # connect, and see w
 | --- | --- | --- |
 | `--agent <name>` | `claude` or `codex` runs the crew, and the tryouts if there are any | what you chose before. Tryouts: Claude Code |
 | `--crew-model <name>` | Model for the crew | the tool's own |
+| `--effort <level>` | How hard the model thinks: one of its levels, or `auto` | what the tool picks |
 | `--permission <mode>` | `auto`, `acceptEdits` or `manual` | `auto` |
 | `--kind <kind>` | `web`, `mobile`, `api` or `cli` | from your idea |
 | `--stack <stack>` | `nextjs-supabase`, `react-node`, `expo-supabase`, `node` or `any` | from the kind |
@@ -413,14 +436,15 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 - If [SkillSpector](https://github.com/NVIDIA/SkillSpector) is installed, it gives a second opinion.
 - During tryouts the agent has no shell and no web access, on Claude Code and on Codex. The code it writes runs in a locked-down Node process that cannot read your files, start programs or see your keys. Node 22 cannot block the network there.
 - The crew works in your project. `y` allows exactly the action you see and nothing more. Codex also stays in its sandbox: it writes in the project folder only and has no network. A step that needs more is reviewed first.
-- You sign in on each tool's own page, in your browser. CrewDraft never sees a password or a key.
+- OpenCode has no sandbox. Commands it runs can do what you can do, so CrewDraft allows only a short list of them without asking.
+- You sign in on each tool's own page, or give your key to the tool itself. CrewDraft never sees a password or a key.
 - To undo changes, CrewDraft keeps copies of your project's files in its cache folder on your computer. It leaves out `.env` files and everything in `.gitignore`.
 
 No scanner catches everything. Read what you install.
 
 ## Current limits
 
-- Only Claude Code and Codex.
+- Tryouts run on Claude Code and Codex only.
 - Agents share one folder unless you turn on own copies with `i`. Even then, two results can fit together line by line and still not work together, so check the project as a whole.
 - No public results table yet. Yours stay on your computer.
 - Agents stop when you quit. They do not run in the background.

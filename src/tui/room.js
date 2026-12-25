@@ -1,7 +1,7 @@
 import { Tokens } from './tokens.js';
 // The control room: the whole crew at a glance on the left, one agent in full
 // on the right, and the next step always spelled out at the bottom.
-import { LEAD } from '../crew/engine.js';
+import { LEAD, pace } from '../crew/engine.js';
 import { openSession } from '../crew/session.js';
 import { HARNESSES, modelName } from '../harness/index.js';
 import { Accounts } from './accounts.js';
@@ -309,7 +309,7 @@ export class Room {
     if (choice.connect) return this.connect(choice.connect);
     const who = choice.everyone ? engine.agents.filter((a) => a.status !== 'working') : [agent];
     for (const a of who) engine.assign(a.id, choice);
-    engine.say(`${choice.everyone ? 'Everyone who is free' : agent.title} now runs on ${HARNESSES[choice.harness].title}${choice.model ? ` with ${modelName(choice.model)}` : ''}.`);
+    engine.say(`${choice.everyone ? 'Everyone who is free' : agent.title} now runs on ${HARNESSES[choice.harness].title}${choice.model ? ` with ${modelName(choice.model)}` : ''}${choice.effort ? `, ${choice.effort} quality` : ''}.`);
   }
 
   connect(harness) {
@@ -494,7 +494,7 @@ export class Room {
     let top = y + 1;
     if (h > 8) {
       const spent = [agent.cost && engine.meters.usd.show(agent.cost), agent.tokens && `${engine.meters.tokens.show(agent.tokens)} tokens`].filter(Boolean).join(', ');
-      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${spent ? `, ${spent} so far` : ''}${agent.copy ? ', in its own copy' : ''}`, { fg: C.mist }, w);
+      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${agent.effort || agent.usedEffort ? `, ${agent.effort === 'auto' ? `auto${agent.usedEffort ? ` (${agent.usedEffort})` : ''}` : agent.effort ?? agent.usedEffort}` : ''}${agent.speed ? `, ${pace(agent.speed)}` : ''}${spent ? `, ${spent} so far` : ''}${agent.copy ? ', in its own copy' : ''}`, { fg: C.mist }, w);
       top += 2;
     }
     let bottom = y + h;
@@ -594,7 +594,7 @@ export class Room {
       open ? ['a', engine.auto ? 'stop auto' : 'start all'] : ['p', engine.tasks.length ? 'plan more' : 'plan'],
       ['m', 'message'],
       working && ['s', 'stop'],
-      ['x', 'Claude or Codex'],
+      ['x', 'tool and model'],
       this.changed && ['v', 'changes'],
       ['/', 'commands'],
       ['←→', 'agent'],

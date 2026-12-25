@@ -1,5 +1,5 @@
 import { relevant } from './index.js';
-import { allocation } from './policy.js';
+import { allocation, autoEffort } from './policy.js';
 import { compact } from './memory.js';
 import { mergeUsage } from './usage.js';
 // Runs a crew: who does what, what it costs and who is waiting for a person.
@@ -10,12 +10,13 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseFrontmatter } from '../skills.js';
 import { ROLES } from '../draft.js';
-import { HARNESSES, installed, isHarness, runTurn } from '../harness/index.js';
+import { HARNESSES, installed, isHarness, runTurn, sortLevels } from '../harness/index.js';
 import { isSession } from '../harness/words.js';
 import { parseBoard, ready, setStatus } from './board.js';
 import { History } from './history.js';
 import { historyDir, readRecord, updateRecord } from './record.js';
 import { Copies } from './copies.js';
+import { pace, Speeds } from './speed.js';
 import { count, money } from './units.js';
 import { describeCheck, meaning, runCheck, suggest } from './checks.js';
 
@@ -36,8 +37,8 @@ ${wish ? `The user says the first version must do this:\n${wish}\n` : 'The user 
 
 End with one line: "DONE: " and a short summary of the plan, or "NEEDS YOU: " and one question if you truly cannot plan without the answer.`;
 
-export { count, money };
-/** Claude Code reports dollars and Codex reports tokens, so each has its own limit. */
+export { count, money, pace };
+/** Claude Code reports dollars, the others tokens. So each kind has its own limit. */
 const METERS = {
   usd: { show: money, unit: '', step: 1 },
   tokens: { show: count, unit: ' tokens', step: 500_000 },
@@ -92,10 +93,11 @@ export class Engine extends EventEmitter {
    * allows the other tool instead of waiting. Leave these five out to do what
    * this crew did last time.
    */
-  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck } = {}) {
+  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, effort = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck } = {}) {
     super();
-    Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, permission, mode, ecoModels, turn, look });
-    this.samples = { claude: [], codex: [] };
+    Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, wantedEffort: effort, permission, mode, ecoModels, turn, look });
+    this.samples = Object.fromEntries(Object.keys(HARNESSES).map((id) => [id, []]));
+    this.speeds = new Speeds();
     this.meters = {
       usd: { ...METERS.usd, spent: 0, limit: budget, perTurn },
       tokens: { ...METERS.tokens, spent: 0, limit: tokenBudget, perTurn: tokensPerTurn },
@@ -148,7 +150,7 @@ export class Engine extends EventEmitter {
       }),
     );
     members.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
-    this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, harness: 'claude', model: null, usedModel: null, session: null, handover: '', sessionCost: 0, cost: 0, tokens: 0, usage: {}, turns: 0, now: '', feed: [], queue: [], files: new Set(), ask: null, allow: [], copy: null, tries: 0, startedAt: 0 }));
+    this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, harness: 'claude', model: null, effort: null, usedEffort: null, speed: null, usedModel: null, session: null, handover: '', sessionCost: 0, cost: 0, tokens: 0, usage: {}, turns: 0, now: '', feed: [], queue: [], files: new Set(), ask: null, allow: [], copy: null, tries: 0, startedAt: 0 }));
 
     const { crew: saved } = await readRecord(this.dir);
     for (const [id, meter] of Object.entries(this.meters)) {
@@ -175,6 +177,7 @@ export class Engine extends EventEmitter {
       const old = saved?.agents?.[agent.id];
       agent.harness = this.wanted ?? (isHarness(old?.harness) ? old.harness : usual);
       agent.model = agent.harness === usual && this.model ? this.model : old?.harness === agent.harness ? (old.model ?? null) : null;
+      agent.effort = this.wantedEffort ?? (/^[a-z]{2,12}$/.test(old?.effort ?? '') ? old.effort : null);
       if (!old) continue;
       for (const key of ['cost', 'tokens', 'usage', 'turns', 'task', 'ask', 'tries']) if (old[key] !== undefined) agent[key] = old[key];
       // A session only means something to the program that made it.
@@ -307,6 +310,18 @@ export class Engine extends EventEmitter {
     return allocation(meter, reserved, this.mode, task);
   }
 
+  /** What the model of an agent can do, as its program says. */
+  modelOf(agent) {
+    const list = this.limits[agent.harness]?.models ?? [];
+    return list.find((m) => (agent.model ? m.id === agent.model : m.id === 'default' || m.normal)) ?? null;
+  }
+
+  /** How hard it thinks in the next turn. Null leaves that to the program. */
+  effortOf(agent) {
+    if (agent.effort !== 'auto') return agent.effort;
+    return autoEffort(sortLevels(this.modelOf(agent)?.efforts), this.tasks.find((t) => t.id === agent.task), agent.tries);
+  }
+
   fits(agent = this.agents[0], task) {
     return this.planTurn(agent, task).fits;
   }
@@ -327,6 +342,9 @@ export class Engine extends EventEmitter {
   /** Why no turn can start for this agent now, or null. */
   refusal(agent, task) {
     if (!this.fits(agent, task)) return `This ${this.overLimit(agent)}.`;
+    // A key of your own can cost dollars as well as tokens. Both limits count then.
+    const { usd } = this.meters;
+    if (HARNESSES[agent.harness].plans === false && agent.cost > 0 && usd.spent + 0.01 > usd.limit) return `This could pass your ${usd.show(usd.limit)} limit. Type /budget to raise it.`;
     if (!this.keep) return null;
     const { title } = HARNESSES[agent.harness];
     if (this.unknown(agent)) return `Looking at what is left on ${title} first. One moment.`;
@@ -368,15 +386,19 @@ export class Engine extends EventEmitter {
     return this.blocked[id] ?? 0;
   }
 
-  /** The other harness, when it is installed and not out of usage. */
-  spare(id) {
-    return installed().find((other) => other !== id && !this.blockedUntil(other) && !this.tight(other)) ?? null;
+  others(id) {
+    return installed().filter((other) => other !== id && !this.blockedUntil(other) && !this.tight(other));
   }
 
-  /** The other harness, when you allowed it and we know that it can work. */
+  /** Another harness, when it is installed and not out of usage. */
+  spare(id) {
+    return this.others(id)[0] ?? null;
+  }
+
+  /** Another harness, when you allowed it and we know that it can work. Never one that costs money per word. */
   way(id) {
-    const other = this.hop ? this.spare(id) : null;
-    return other && this.limits[other]?.known && this.limits[other].signedIn !== false ? other : null;
+    if (!this.hop) return null;
+    return this.others(id).find((other) => HARNESSES[other].plans !== false && this.limits[other]?.known && this.limits[other].signedIn !== false) ?? null;
   }
 
   /** Asks the harnesses for plan, limits and models. Free, and at most once a minute. */
@@ -415,6 +437,7 @@ export class Engine extends EventEmitter {
     const routed = !session && selected === 'eco' ? this.ecoModels[agent.harness] : null;
     if (!session) agent.routed = agent.model ?? routed ?? null;
     agent.reserved = cap;
+    agent.usedEffort = this.effortOf(agent);
     if (!session) Object.assign(agent, { sessionCost: 0, allow: [] });
     const stop = new AbortController();
     Object.assign(agent, { status: 'working', ask: null, now: 'thinking', session, startedAt: Date.now(), stop, files: new Set() });
@@ -452,6 +475,8 @@ export class Engine extends EventEmitter {
       role: agent.id === LEAD ? null : agent.id,
       session,
       model: agent.model ?? agent.routed,
+      effort: agent.usedEffort,
+      perTurnUsd: this.meters.usd.perTurn,
       permission: this.permission,
       perTurn: cap,
       allow: agent.allow,
@@ -461,6 +486,10 @@ export class Engine extends EventEmitter {
           agent.session = e.id;
           this.save();
         } else if (e.type === 'model') agent.usedModel = e.text;
+        else if (e.type === 'speed') {
+          if (e.tokens > 20 && e.seconds > 0.05) agent.speed = e.tokens / e.seconds;
+          this.speeds.add(agent.harness, agent.usedModel ?? agent.model, e);
+        }
         else {
           if (e.type === 'tool') agent.now = e.text;
           for (const file of e.files ?? []) agent.files.add(file);
@@ -469,12 +498,14 @@ export class Engine extends EventEmitter {
         this.changed();
       },
     });
+    this.speeds.save();
     // A resumed Claude session reports its whole cost each time, so count the difference.
-    const cost = Math.max(0, (outcome.cost ?? 0) - agent.sessionCost);
-    agent.sessionCost = Math.max(agent.sessionCost, outcome.cost ?? 0);
+    const whole = this.meterOf(agent) === this.meters.usd;
+    const cost = Math.max(0, (outcome.cost ?? 0) - (whole ? agent.sessionCost : 0));
+    if (whole) agent.sessionCost = Math.max(agent.sessionCost, outcome.cost ?? 0);
     agent.reserved = 0;
     if (outcome.guess) this.guess(agent, outcome.guess);
-    const spent = agent.harness === 'codex' ? outcome.tokens : cost;
+    const spent = whole ? cost : outcome.tokens;
     if (Number.isFinite(spent) && spent > 0) {
       const samples = this.samples[agent.harness];
       samples.push(spent);
@@ -936,13 +967,13 @@ export class Engine extends EventEmitter {
   }
 
   /** Chooses who runs an agent. A new harness starts a new session and gets a handover. */
-  assign(id, { harness, model = null }) {
+  assign(id, { harness, model = null, effort = null }) {
     const agent = this.agent(id);
     if (agent.status === 'working') return this.say(`${agent.title} is busy. Press s to stop it first.`), false;
     const moved = harness !== agent.harness;
-    if (!moved && model === agent.model) return true;
+    if (!moved && model === agent.model && effort === agent.effort) return true;
     if (moved && agent.session) agent.handover = compact(agent, this.changes);
-    Object.assign(agent, { harness, model, routed: null, usedModel: null }, moved && { session: null, sessionCost: 0, allow: [] });
+    Object.assign(agent, { harness, model, effort, routed: null, usedEffort: null, speed: null }, (moved || model !== agent.model) && { usedModel: null }, moved && { session: null, sessionCost: 0, allow: [] });
     const { title } = HARNESSES[harness];
     if (moved) this.log(agent, 'you', `Runs on ${title} from now on.`);
     this.survey();
@@ -1155,7 +1186,7 @@ export class Engine extends EventEmitter {
   }
 
   save() {
-    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
+    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, effort: a.effort, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
     return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop } }).catch(() => {});
   }

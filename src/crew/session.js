@@ -1,5 +1,5 @@
-// Lends this terminal to Claude Code or Codex: to open an agent's own session,
-// or to sign in.
+// Lends this terminal to one of the tools: to open an agent's own session, or
+// to sign in.
 import { spawn } from 'node:child_process';
 import { HARNESSES } from '../harness/index.js';
 import { line } from '../harness/process.js';

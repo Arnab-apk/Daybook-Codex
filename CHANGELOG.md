@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- OpenCode as a third tool, for people without a subscription: free models, models on your own computer, and keys for NVIDIA, OpenRouter, Groq, Gemini and many more. Limits count tokens, and dollars too when there is a price
+- Choose how hard a model thinks with `x` or `--effort`, from the levels it has. `auto` picks one for each task and goes one up after a failed check
+- See how many tokens per second each model gives you, measured on your own work
 - Type `/` in the control room for commands, such as `/plan`, `/tell backend ...`, `/stop all` or `/budget 500k`
 - Voice typing with `Ctrl+T` or `/voice`. It uses the dictation of your computer. Spoken words only go into text fields, so they can never press a key
 - Scouting is a show now: skills run out as players and go through a gate where they are checked, and each skill you look at has its player next to it. Any key skips it, and `--calm` never plays it

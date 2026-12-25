@@ -26,7 +26,7 @@ import { Runner } from '../src/tui/runner.js';
 import { fakeTerminal, openApp } from './helpers/screen.js';
 
 // Random keys must never start the real programs, or a sign-in.
-process.env.CREWDRAFT_AGENT = process.env.CREWDRAFT_CODEX = fileURLToPath(new URL('./helpers/nothing.mjs', import.meta.url));
+process.env.CREWDRAFT_AGENT = process.env.CREWDRAFT_CODEX = process.env.CREWDRAFT_OPENCODE = fileURLToPath(new URL('./helpers/nothing.mjs', import.meta.url));
 
 const names = (text) => readKeys(text).keys.map((k) => k.name);
 
@@ -373,6 +373,7 @@ test('the control room: quitting while someone works asks once', async (t) => {
 const PLANS = {
   claude: { installed: true, signedIn: true, plan: 'pro', windows: [{ name: '5h', used: 38, until: Date.now() + 3600_000 }, { name: 'week', used: 95, until: null }], models: [{ id: 'default', title: 'Default', name: 'claude-opus-5-6' }, { id: 'sonnet', title: 'Sonnet', name: 'claude-sonnet-5-6', about: 'Sonnet' }] },
   codex: { installed: true, signedIn: true, plan: 'plus', windows: [], models: [{ id: 'gpt-9-sol', name: 'gpt-9-sol', normal: true, about: 'Everyday' }] },
+  opencode: { installed: true, signedIn: true, plan: null, windows: [], note: '2 models, 1 free', models: [{ id: 'opencode/tiny-free', title: 'Tiny Free', name: 'opencode/tiny-free', efforts: [], about: 'opencode, free' }, { id: 'nvidia/big-1', title: 'Big 1', name: 'nvidia/big-1', efforts: ['low', 'high'], about: 'nvidia' }] },
 };
 
 test('what is left of the plan is on screen, and never made up', async (t) => {
@@ -402,7 +403,8 @@ test('choosing who runs an agent, and with which model', async (t) => {
   assert.match(screen(), /Codex, GPT-9 Sol/);
   type('x');
   await until('Who runs Frontend?');
-  type('\tA');
+  type('\x1b[Z');
+  type('A');
   await until('Everyone who is free now runs on Claude Code');
   assert.ok(engine.agents.every((a) => a.harness === 'claude' && a.model === null));
 });

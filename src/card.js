@@ -70,7 +70,7 @@ export function parseCard(text) {
       stack: oneOf(raw.stack, Object.keys(STACKS), 'stack'),
       needs: Object.keys(NEEDS).filter((n) => raw.needs.includes(n)),
     },
-    harness: oneOf(raw.harness ?? 'claude', ['claude', 'codex'], 'harness'),
+    harness: oneOf(raw.harness ?? 'claude', ['claude', 'codex', 'opencode'], 'harness'),
     model: typeof raw.model === 'string' && /^[\w.@:/-]{1,80}$/.test(raw.model) ? raw.model : null,
     picks,
   };

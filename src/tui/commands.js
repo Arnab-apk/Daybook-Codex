@@ -65,7 +65,7 @@ export const COMMANDS = [
       return null;
     },
   },
-  { name: 'switch', about: 'Choose Claude Code or Codex, and the model', run: key('x') },
+  { name: 'switch', about: 'Choose the tool, the model and its quality', run: key('x') },
   { name: 'usage', about: 'Token usage and cache hits', run: key('t') },
   { name: 'copies', about: 'Give each new task its own copy of the project, or stop that', run: key('i') },
   { name: 'accounts', about: 'Connect your Claude and Codex accounts', run: key('c') },
