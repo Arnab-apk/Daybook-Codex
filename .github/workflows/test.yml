@@ -20,3 +20,43 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm run check:tasks
+
+  # The one-line installers, on machines that are as empty as we can get them.
+  install:
+    if: github.event_name == 'push'
+    env:
+      CREWDRAFT_FROM: github:${{ github.repository }}#${{ github.sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian without Git or Node.js
+            os: ubuntu-latest
+            container: debian:stable-slim
+          - name: macOS
+            os: macos-latest
+          - name: Windows
+            os: windows-latest
+    name: install (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+      - if: matrix.container
+        run: apt-get update -q && apt-get install -y -q curl ca-certificates
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ! command -v node && ! command -v git
+          sh install.sh
+          . "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+          crewdraft --version
+          sh install.sh # A second time changes nothing and still works.
+      - if: runner.os == 'macOS'
+        run: sh install.sh && crewdraft --version
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./install.ps1
+          crewdraft --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }

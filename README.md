@@ -10,19 +10,29 @@ You have an idea. There are thousands of agent skills, and nobody can tell you w
 
 ## Install
 
-You need three things:
+One line sets up everything. It installs [Git](https://git-scm.com) and [Node.js](https://nodejs.org) if you do not have them, then CrewDraft. What you already have is left alone.
 
-- [Node.js](https://nodejs.org) 22.13 or newer. Check with `node --version`.
-- [Git](https://git-scm.com). Check with `git --version`.
-- [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex/cli). One is enough, both is better.
+**Windows**, in PowerShell:
 
-Then install CrewDraft once. It works on Windows, macOS and Linux:
+```powershell
+irm https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.ps1 | iex
+```
+
+**macOS and Linux:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.sh | sh
+```
+
+**With npm**, if you have Git and Node.js 22.13 or newer:
 
 ```bash
 npm install -g github:Arnab-apk/Daybook-Codex
 ```
 
-Now `crewdraft` works in every folder. To try it without installing, use `npx github:Arnab-apk/Daybook-Codex` instead.
+Now `crewdraft` works in every folder. To try it without installing, use `npx github:Arnab-apk/Daybook-Codex`.
+
+You also need [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex/cli). One is enough, both is better. If one is missing, CrewDraft installs it for you the first time you start it, after you press `Enter`.
 
 | To | Run |
 | --- | --- |
@@ -40,7 +50,7 @@ crewdraft
 
 **1. Take the tour.** It opens the first time, takes a minute and is free. `crewdraft tour` shows it again.
 
-**2. Connect your accounts.** CrewDraft shows whether Claude Code and Codex are signed in. Press `Enter` on one that is not. Its own sign-in page opens in your browser. Press `Esc` to go on.
+**2. Connect your accounts.** CrewDraft shows whether Claude Code and Codex are ready. Press `Enter` on one that is not. It gets installed if it is missing, and then its own sign-in page opens in your browser. Press `Esc` to go on.
 
 **3. Type your idea** in a few words, such as `food waste tracker for my hostel`, and press `Enter`. `Tab` fills in an example.
 
@@ -203,7 +213,7 @@ Sessions, results and undo history stay on your computer, in `.cache/crewdraft` 
 | --- | --- |
 | `crewdraft` is not recognized | Close the terminal and open a new one |
 | PowerShell says running scripts is disabled | Type `crewdraft.cmd` instead, or use Command Prompt |
-| Not connected | Press `c` and sign in |
+| Not installed, or not connected | Press `c`, then `Enter` |
 | Something could pass your limit | Press `+` |
 | An agent goes the wrong way | Press `s`, then `m` and tell it. Or `v` and `u` to take it back |
 | Undo is refused | The files changed again since. Undo the newer change first |

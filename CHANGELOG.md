@@ -6,7 +6,8 @@
 - Choose the harness and the model for each agent. A new one gets a handover
 - What is left of the 5-hour and weekly limits, on screen
 - At a limit: switch to the other harness, or carry on after the reset
-- Connect your accounts from inside the app
+- One-line installers for Windows, macOS and Linux that also set up Git and Node.js
+- Install and connect Claude Code and Codex from inside the app
 - See what an agent changed, and undo it
 - Send a message while an agent works
 - A sound and the window title when someone needs you
