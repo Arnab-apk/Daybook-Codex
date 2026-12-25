@@ -72,7 +72,7 @@ const FINISHED = ['clash', 'handin', 'check', 'newcheck', 'unchecked'];
 /** More than this many tries without you would only spend. */
 export const MOST_REPAIRS = 3;
 
-const COPY_NOTE = `You work in a copy of the project that nobody else touches. Stay in this folder. When you are done, CrewDraft brings your changes into the real project. Packages may be missing here, so install them if you need them. Files that git ignores, such as .env, are not here and are not brought over. Do not make commits.
+const copyNote = (copy) => `You work in a copy of the project that nobody else touches. Stay in this folder. When you are done, CrewDraft brings your changes into the real project. ${copy.packages === 'here' ? 'Installed packages are here already, so install only what is missing.' : 'Packages are not installed here, so install them if you need them.'} Files that git ignores, such as .env, are not here and are not brought over. Do not make commits.
 
 `;
 
@@ -407,7 +407,7 @@ export class Engine extends EventEmitter {
       return false;
     }
     const { copy } = agent;
-    if (copy && !session) prompt = COPY_NOTE + prompt;
+    if (copy && !session) prompt = copyNote(copy) + prompt;
     // In its own copy, what it changed is counted when the work is brought back.
     const span = copy ? null : this.span(agent.id, agent.files);
     this.changed();
@@ -533,7 +533,8 @@ export class Engine extends EventEmitter {
     this.changed();
     try {
       if (!this.copies) throw new Error('The history of this project is off.');
-      agent.copy = await this.copies.create(agent.task ?? agent.id);
+      agent.copy = await this.copies.create(agent.task ?? agent.id, { signal: agent.stop.signal });
+      if (agent.copy.packages === 'many') this.log(agent, 'text', 'Your installed packages are too many to bring along quickly, so agents install what they need.');
       // Written down before any work is in it, so a crash cannot lose it.
       await this.save();
       return null;

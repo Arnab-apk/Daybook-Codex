@@ -201,7 +201,8 @@ Press `i` in the control room, or start with `crewdraft open --isolate`. From th
 - Nobody sees the work until the task is done. Then it is put into your project.
 - What you or another agent changed in the meantime is kept. If both changed the same lines, your project is not touched. The agent has a `?` and you choose: `y` lets it merge both in its copy, `n` drops its work.
 - If a task fails, is stopped or CrewDraft closes, the unfinished work stays in the copy. Dropped work stays in the list under `v`, and `u` brings it back.
-- A copy starts from your files as they are now, saved in git or not. Files that git ignores, such as `.env` and `node_modules`, are not copied in and not brought back, so agents may have to install packages first.
+- A copy starts from your files as they are now, saved in git or not. Files that git ignores, such as `.env`, are not copied in and not brought back.
+- Packages in `node_modules` do come along, so agents need not install them again. When a finished task changed them, the next task gets those. They never go into your project, so run `npm install` there yourself. Very large ones (over 60,000 files or 20 seconds) stay behind, and so do Python environments.
 - A project with another git repository inside, such as a submodule, cannot be copied. CrewDraft says so and does not start the task.
 
 A copy is a detached git worktree of CrewDraft's own history folder in the cache. Your project gets no branches, no commits and no worktrees, and it does not need git itself.

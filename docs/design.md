@@ -172,6 +172,12 @@ work, and an agent could move your branches from there.
 - **Repositories inside.** Git skips the files of a repository inside another one.
   When an agent clones or starts one in its copy, we move that inner `.git` away,
   so the files do arrive. When the project already has one, there is no copy.
+- **Packages come along** as real copies, because an agent may edit them, and links
+  to the same file would change yours. They come from the project, or from a shelf
+  with those of the last accepted task that changed `package.json` or a lock file.
+  They get there by moving a folder, so it costs nothing. The project never gets
+  them. What an agent edits inside `node_modules` is not in the list of changes and
+  can reach the next copy, so run your own install and tests before you ship.
 - `crew/decisions.md` keeps the lines of both sides, since every agent adds to it.
 - The lead plans in the project, because the task list is shared. A session belongs
   to its folder, so it ends when the copy goes. The next one gets notes.

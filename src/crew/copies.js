@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cacheDir } from '../skills.js';
 import { JUNK } from './history.js';
+import { Packages } from './packages.js';
 
 const NONE = '000000';
 const REPO = '160000'; // How git notes a repository inside another one.
@@ -28,6 +29,7 @@ export class Copies {
     const name = createHash('sha256').update(path.basename(history.place)).digest('hex').slice(0, 10);
     // Short on purpose: Windows has a limit for whole paths.
     Object.assign(this, { history, root: path.join(cacheDir(), 'work', name), line: Promise.resolve() });
+    this.packages = new Packages(history.dir, this.root);
   }
 
   /** One at a time: two results must not be put into the project together. */
@@ -44,15 +46,34 @@ export class Copies {
     return tree;
   }
 
-  /** A new copy, as { dir, git, index, base }. base is the picture it was made from. */
-  async create(name) {
+  /** What is in a picture of the project, one line for each file. */
+  async list(tree) {
+    return (await this.history.git(['ls-tree', '-r', '-z', tree])).split('\0').filter(Boolean);
+  }
+
+  /**
+   * A new copy, as { dir, git, index, base }. base is the picture it was made
+   * from, and packages says whether they are 'here', 'none' or too 'many'.
+   */
+  async create(name, { signal } = {}) {
     const { history } = this;
     const base = await this.now();
     // Git only notes that it is there. The agent would find an empty folder.
-    const inner = (await history.git(['ls-tree', '-r', '-z', base])).split('\0').find((l) => l.startsWith(REPO));
+    const list = await this.list(base);
+    const inner = list.find((l) => l.startsWith(REPO));
     if (inner) throw new Error(`${inner.split('\t')[1]} has a git repository of its own, and those files cannot be copied. Press i to work without copies.`);
     const dir = path.join(this.root, `${String(name).replace(/[^\w-]/g, '')}-${randomBytes(3).toString('hex')}`);
     await mkdir(this.root, { recursive: true });
+    try {
+      return await this.make(name, { dir, base, list, signal });
+    } catch (error) {
+      await this.remove({ dir });
+      throw error;
+    }
+  }
+
+  async make(name, { dir, base, list, signal }) {
+    const { history } = this;
     const git = await history.queue(async () => {
       const commit = (await history.git(['commit-tree', '-m', `CrewDraft: the project when ${name} began`, base], { env: IDENTITY, input: '' })).trim();
       await history.run(['--git-dir', history.place, '-c', 'advice.detachedHead=false', 'worktree', 'add', '--detach', '--quiet', dir, commit]);
@@ -65,7 +86,9 @@ export class Copies {
     // A list of files of our own, so that nothing the agent does with git counts.
     const copy = { dir, git, index: path.join(history.place, `copy-${path.basename(dir)}`), base };
     await copyFile(path.join(git, 'index'), copy.index);
-    return { ...copy, extras: await this.ignored(copy) };
+    copy.extras = await this.ignored(copy);
+    copy.packages = await this.packages.fill(dir, list, { signal });
+    return copy;
   }
 
   /**
@@ -219,7 +242,9 @@ export class Copies {
     const to = tree ?? (await this.snapshot(copy));
     const clashes = await this.unsolved(copy, to);
     if (clashes.length) return { clashes };
-    return { ...(await this.land(copy.base, to)), left: await this.ignored(copy) };
+    const got = { ...(await this.land(copy.base, to)), left: await this.ignored(copy) };
+    if (!got.clashes.length) await this.packages.keep(copy.dir, await this.list(copy.base), await this.list(to));
+    return got;
   }
 
   /**
