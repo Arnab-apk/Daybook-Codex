@@ -91,6 +91,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `m` | Send a message, also while it works |
 | `o` | Open its full Claude Code or Codex session, then come back |
 | **Look closer** | |
+| `t` | See fresh input, cache reads and writes, output and cache hit rates |
 | `v` | See what it changed, and undo it |
 | `←` `→` or `1` to `6` | Choose an agent |
 | `↑` `↓` | Choose a task |
@@ -157,6 +158,10 @@ Run `crewdraft` in your project, go through the steps, and type that folder when
 ### Share my crew
 
 Commit `crew.json`. It pins every skill to an exact version. Anyone can then run `crewdraft use you/your-repo` and get the same crew.
+
+### See token usage
+
+Press `t` or run `crewdraft tokens analyze` (alias `crewdraft cache stats`). Add `--json` for the per-agent and per-harness counters. These cover completed crew turns since tracking began. Missing usage is excluded. The hit rate divides cache reads by total input, including new cache writes. It says nothing about the price of a token. Claude dollars and Codex fresh input plus output still have separate limits.
 
 ## Without the app
 

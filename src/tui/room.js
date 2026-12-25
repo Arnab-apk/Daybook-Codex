@@ -1,3 +1,4 @@
+import { Tokens } from './tokens.js';
 // The control room: the whole crew at a glance on the left, one agent in full
 // on the right, and the next step always spelled out at the bottom.
 import { LEAD } from '../crew/engine.js';
@@ -174,6 +175,7 @@ export class Room {
       case 'S': engine.stopAll(); break;
       case 'o': this.openSession(); break;
       case 'x': this.chooseRunner(); break;
+      case 't': this.app.open(new Tokens(engine)); break;
       case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
       case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
       case '+': case '=': engine.changeBudget(1, agent); break;

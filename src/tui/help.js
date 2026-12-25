@@ -12,6 +12,7 @@ const ROWS = [
   ['m', 'Send it a message, also while it works'],
   ['o', 'Open its full Claude Code or Codex session'],
   ['Look closer'],
+  ['t', 'Token usage and cache hits'],
   ['v', 'See what it changed, and undo it'],
   ['← → 1-6', 'Choose an agent'],
   ['↑ ↓', 'Choose a task'],

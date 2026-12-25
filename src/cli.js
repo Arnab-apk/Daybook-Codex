@@ -1,3 +1,5 @@
+import { lines, report } from './crew/usage.js';
+import { readRecord } from './crew/record.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,7 +15,7 @@ import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'tokens', 'cache'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
@@ -23,6 +25,7 @@ ${bold('Usage')}
   crewdraft "food waste app for hostels"     Start with an idea
 
 ${bold('Commands')}
+  tokens analyze    Show crew token counts and cache hit rates (also cache stats)
   tour              Take the one-minute tour. Free
   open              Open the control room of the crew in this folder
   accounts          Connect Claude Code and Codex, and see what is left
@@ -370,6 +373,13 @@ export async function main(argv) {
     const idea = positionals.join(' ');
     if (!idea.trim().includes(' ')) throw new UsageError(`"${clean(idea)}" is not a command. For an idea, use a few words: crewdraft "food waste app for hostels"`);
     return ideaCommand('draft', idea, flags);
+  }
+  if (first === 'tokens' || first === 'cache') {
+    const action = first === 'tokens' ? 'analyze' : 'stats';
+    if (rest.length !== 1 || rest[0] !== action) throw new UsageError('Use crewdraft ' + first + ' ' + action);
+    const { crew } = await readRecord(flags.dir);
+    const stats = report(crew?.agents ?? {});
+    return say(flags.json ? JSON.stringify(stats, null, 2) : lines(stats).join('\n'));
   }
   if (first === 'use') return useCommand(rest[0], flags);
   if (first === 'check') return checkCommand(flags);

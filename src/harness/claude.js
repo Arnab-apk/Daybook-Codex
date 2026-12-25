@@ -1,3 +1,4 @@
+import { claudeUsage } from '../crew/usage.js';
 // Claude Code as a harness: one turn per process, read from its event stream.
 import { tmpdir } from 'node:os';
 import { find, readLines, start, stopProgram } from './process.js';
@@ -138,7 +139,7 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
     const end = (outcome) => {
       clearTimeout(force);
       signal?.removeEventListener('abort', stop);
-      resolve({ session, model, cost: Number(result?.total_cost_usd) || 0, ...outcome });
+      resolve({ session, model, usage: claudeUsage(result?.usage), cost: Number(result?.total_cost_usd) || 0, ...outcome });
     };
     child.on('error', (error) => end({ kind: 'failed', text: error.code === 'ENOENT' ? MISSING : error.message }));
     child.on('close', () => {

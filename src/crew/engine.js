@@ -1,3 +1,4 @@
+import { mergeUsage } from './usage.js';
 // Runs a crew: who does what, what it costs and who is waiting for a person.
 // Knows nothing about screens. The control room draws whatever this says.
 import { EventEmitter } from 'node:events';
@@ -111,7 +112,7 @@ export class Engine extends EventEmitter {
       }),
     );
     members.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
-    this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, harness: 'claude', model: null, usedModel: null, session: null, handover: '', sessionCost: 0, cost: 0, tokens: 0, turns: 0, now: '', feed: [], queue: [], files: new Set(), ask: null, allow: [], startedAt: 0 }));
+    this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, harness: 'claude', model: null, usedModel: null, session: null, handover: '', sessionCost: 0, cost: 0, tokens: 0, usage: {}, turns: 0, now: '', feed: [], queue: [], files: new Set(), ask: null, allow: [], startedAt: 0 }));
 
     const { crew: saved } = await readRecord(this.dir);
     for (const [id, meter] of Object.entries(this.meters)) {
@@ -126,7 +127,7 @@ export class Engine extends EventEmitter {
       agent.harness = this.wanted ?? (isHarness(old?.harness) ? old.harness : usual);
       agent.model = agent.harness === usual && this.model ? this.model : old?.harness === agent.harness ? (old.model ?? null) : null;
       if (!old) continue;
-      for (const key of ['cost', 'tokens', 'turns', 'task', 'ask']) if (old[key] !== undefined) agent[key] = old[key];
+      for (const key of ['cost', 'tokens', 'usage', 'turns', 'task', 'ask']) if (old[key] !== undefined) agent[key] = old[key];
       // A session only means something to the program that made it.
       if ((old.harness ?? 'claude') === agent.harness) {
         agent.session = isSession(old.session) ? old.session : null;
@@ -306,6 +307,8 @@ export class Engine extends EventEmitter {
     agent.sessionCost = Math.max(agent.sessionCost, outcome.cost ?? 0);
     agent.cost += cost;
     agent.tokens += outcome.tokens ?? 0;
+    const prior = agent.usage[agent.harness];
+    agent.usage[agent.harness] = mergeUsage(...(prior ? [prior] : []), outcome.usage);
     agent.turns++;
     this.meters.usd.spent += cost;
     this.meters.tokens.spent += outcome.tokens ?? 0;
@@ -580,7 +583,7 @@ export class Engine extends EventEmitter {
   }
 
   save() {
-    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
+    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
     return updateRecord(this.dir, { crew: { meters, agents, changes: this.changes } }).catch(() => {});
   }

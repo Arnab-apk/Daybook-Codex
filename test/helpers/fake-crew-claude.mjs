@@ -26,7 +26,7 @@ const end = (result, extra = {}) => {
   memory.cost += extra.cost ?? 0.1;
   writeFileSync(file, JSON.stringify(memory));
   // Like the real one: a resumed session reports its whole cost.
-  out({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: memory.cost, permission_denials: [], ...extra });
+  out({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: memory.cost, usage: { input_tokens: 15, cache_read_input_tokens: 80, cache_creation_input_tokens: 5, output_tokens: 10 }, permission_denials: [], ...extra });
   process.exit(extra.is_error ? 1 : 0);
 };
 

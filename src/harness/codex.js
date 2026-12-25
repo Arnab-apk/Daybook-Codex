@@ -1,3 +1,4 @@
+import { codexUsage, difference } from '../crew/usage.js';
 // Codex as a harness. Talks to `codex app-server`, the same way its editor
 // extension does, because only that asks before it runs something risky.
 import { readFileSync } from 'node:fs';
@@ -186,6 +187,7 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
   let turn = null;
   let used = null;
   let base = null;
+  let previous, usage;
   let answer = '';
   let ended = null; // Set when we stop the turn ourselves, and why.
   let usedModel = null;
@@ -232,9 +234,14 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
       if (params.threadId && thread && params.threadId !== thread) return; // A helper it started.
       if (method === 'turn/started') turn = params.turn.id;
       if (method === 'thread/tokenUsage/updated') {
-        const total = fresh(params.tokenUsage?.total);
+        const counters = params.tokenUsage;
+        const total = fresh(counters?.total);
+        const current = codexUsage(counters?.total);
+        const active = turn && params.turnId === turn;
+        if (previous === undefined) previous = active ? difference(current, codexUsage(counters?.last) ?? current) : current;
+        if (active) usage = previous ? difference(current, previous) : null;
         // A resumed session first repeats what earlier turns used.
-        base ??= turn && params.turnId === turn ? total - fresh(params.tokenUsage?.last) : total;
+        base ??= active ? total - fresh(counters?.last ?? counters?.total) : total;
         used = total - base;
         if (used > perTurn) cut({ kind: 'budget', text: 'reached its token limit for one turn' });
       }
@@ -289,7 +296,7 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
   await server.closed;
   clearTimeout(wait);
   clearTimeout(force);
-  return { session: thread, model: usedModel, tokens: Math.max(0, used ?? 0), limits, ...(ended ?? outcome) };
+  return { session: thread, model: usedModel, usage, tokens: Math.max(0, used ?? 0), limits, ...(ended ?? outcome) };
 }
 
 const SIGN_IN = { kind: 'signin', text: 'Codex is not signed in.' };
