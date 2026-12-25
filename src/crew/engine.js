@@ -16,6 +16,7 @@ import { parseBoard, ready, setStatus } from './board.js';
 import { History } from './history.js';
 import { historyDir, readRecord, updateRecord } from './record.js';
 import { Copies } from './copies.js';
+import { count, money } from './units.js';
 import { describeCheck, meaning, runCheck, suggest } from './checks.js';
 
 const FEED_LIMIT = 400;
@@ -35,9 +36,7 @@ ${wish ? `The user says the first version must do this:\n${wish}\n` : 'The user 
 
 End with one line: "DONE: " and a short summary of the plan, or "NEEDS YOU: " and one question if you truly cannot plan without the answer.`;
 
-/** 310k or 1.2M, because nobody reads seven digits. */
-export const count = (n) => (n < 1000 ? String(Math.round(n)) : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`);
-export const money = (n) => `$${n.toFixed(2)}`;
+export { count, money };
 /** Claude Code reports dollars and Codex reports tokens, so each has its own limit. */
 const METERS = {
   usd: { show: money, unit: '', step: 1 },

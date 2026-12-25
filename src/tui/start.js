@@ -11,6 +11,7 @@ import { hasGit } from '../setup.js';
 import { cacheDir } from '../skills.js';
 import { buildSpec } from '../spec.js';
 import { planHeats, runHeats } from '../tryout/heats.js';
+import { RUNNERS } from '../tryout/runners.js';
 import { loadTasks } from '../tryout/tasks.js';
 import { isTrusted, trust } from '../crew/record.js';
 import { installed } from '../harness/index.js';
@@ -24,8 +25,6 @@ import { Signing } from './signing.js';
 import { Terminal } from './term.js';
 import { runTour, Welcome } from './tour.js';
 import { Trust } from './trust.js';
-
-const PER_RUN = 0.5;
 
 async function suggestFolder(dir, name) {
   const files = await readdir(dir).catch(() => []);
@@ -47,13 +46,22 @@ async function createCrew(app, options, idea) {
     const line = await app.open(scouting);
     if (!line) return null;
     const { spec, slots } = line;
-    const heats = line.tryouts ? planHeats(slots, tasks).filter((h) => !options.only || options.only.includes(h.need)) : [];
+    // The one the crew will run on comes first. Tab switches to the other.
+    const first = options.testOn ?? 'claude';
+    const choices = (line.tryouts ? [first, ...installed().filter((id) => id !== first)] : []).map((harness) => {
+      const heats = planHeats(slots, tasks, harness).filter((h) => !options.only || options.only.includes(h.need));
+      const runner = RUNNERS[harness];
+      const model = (harness === first && options.model) || runner.model;
+      const budget = runner.unit === 'usd' ? options.budget : options.tokenBudget;
+      return { harness, heats, budget, model, run: (o) => runHeats(heats, { harness, rounds: options.rounds, parallel: options.parallel, model, ...o }) };
+    });
     let outcome = null;
-    if (heats.length) {
-      const race = new Race({ heats, rounds: options.rounds, budget: options.budget, perRun: PER_RUN, model: options.model, run: (o) => runHeats(heats, { rounds: options.rounds, perRun: PER_RUN, parallel: options.parallel, model: options.model, ...o }) });
-      const raced = await app.open(race);
+    let tested = null;
+    if (choices[0]?.heats.length) {
+      const raced = await app.open(new Race({ rounds: options.rounds, choices }));
       if (!raced) continue;
       outcome = raced.outcome;
+      if (outcome) tested = choices.find((c) => c.harness === raced.harness);
     }
     const picks = buildPicks(slots, outcome?.results);
     const signed = await app.open(
@@ -61,11 +69,11 @@ async function createCrew(app, options, idea) {
         crew: planCrew(spec, picks),
         picks,
         runners: installed(),
-        harness: options.harness ?? undefined,
+        harness: options.harness ?? tested?.harness,
         folder: await suggestFolder(options.dir, spec.name),
         write: async (folder, force) => {
           await mkdir(folder, { recursive: true });
-          await draftCrew(folder, spec, picks, { force, model: outcome ? options.model : null });
+          await draftCrew(folder, spec, picks, { force, model: tested?.model ?? null, harness: tested?.harness });
         },
       }),
     );
@@ -80,7 +88,7 @@ async function openRoom(app, dir, options) {
     await trust(dir);
   }
   const card = existsSync(path.join(dir, CARD_FILE)) ? await openCard(dir).catch(() => null) : null;
-  const engine = await new Engine(dir, { budget: options.budget, harness: options.harness, model: options.crewModel, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, checks: options.checks, repairs: options.repairs }).load();
+  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, checks: options.checks, repairs: options.repairs }).load();
   await app.open(new Room(engine, { name: card?.spec.idea ?? path.basename(dir) }));
   await engine.close();
   return engine;

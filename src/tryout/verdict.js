@@ -1,5 +1,5 @@
 // Decides whether a skill earned its place. The question is always "is it
-// better than plain Claude", and "we cannot tell" is an allowed answer.
+// better than the same agent without it", and "we cannot tell" is an allowed answer.
 
 export const MIN_RUNS = 4;
 const SURE = 0.05;
@@ -51,16 +51,20 @@ export function chance(tasks) {
 
 const percent = (n) => `${Math.round(Math.abs(n) * 100)}%`;
 
-/** tasks: [{ skill: runs, plain: runs }], where a run is { score, cost }. */
-export function judge(tasks) {
+/**
+ * tasks: [{ skill: runs, plain: runs }], where a run has a score and what it
+ * used. The second part says how to read and name that: dollars by default,
+ * tokens for a harness that reports no price.
+ */
+export function judge(tasks, { used = (r) => r.cost, less = 'cheaper', more = 'more expensive', plain: baseline = 'plain Claude', unit = 'usd' } = {}) {
   const usable = tasks.filter((t) => t.skill.length >= MIN_RUNS && t.plain.length >= MIN_RUNS);
   const runs = Math.min(...tasks.flatMap((t) => [t.skill.length, t.plain.length]));
   if (!usable.length) {
     return { verdict: 'unsure', reason: runs > 0 && Number.isFinite(runs) ? `only ${runs} runs each, needs ${MIN_RUNS}` : 'not tested yet', scoreGap: null, costGap: null };
   }
   const score = chance(usable.map((t) => ({ skill: t.skill.map((r) => r.score), plain: t.plain.map((r) => r.score) })));
-  const priced = usable.every((t) => [...t.skill, ...t.plain].every((r) => r.cost > 0));
-  const cost = priced ? chance(usable.map((t) => ({ skill: t.skill.map((r) => Math.log(r.cost)), plain: t.plain.map((r) => Math.log(r.cost)) }))) : null;
+  const priced = usable.every((t) => [...t.skill, ...t.plain].every((r) => used(r) > 0));
+  const cost = priced ? chance(usable.map((t) => ({ skill: t.skill.map((r) => Math.log(used(r))), plain: t.plain.map((r) => Math.log(used(r))) }))) : null;
   const costGap = cost ? Math.exp(cost.gap) - 1 : null;
   const facts = {
     scoreGap: score.gap, costGap,
@@ -68,9 +72,10 @@ export function judge(tasks) {
       shuffles: SHUFFLES,
       score: { higher: score.higher, lower: score.lower },
       cost: cost && { higher: cost.higher, lower: cost.lower },
+      unit,
     },
   };
-  const price = costGap === null ? '' : `, ${percent(costGap)} ${costGap < 0 ? 'cheaper' : 'more expensive'}`;
+  const price = costGap === null ? '' : `, ${percent(costGap)} ${costGap < 0 ? less : more}`;
 
   if (score.gap >= MIN_GAIN && score.higher <= SURE) return { verdict: 'drafted', reason: `passed ${percent(score.gap)} more checks${price}`, ...facts };
   if (score.gap <= -MIN_GAIN && score.lower <= SURE) return { verdict: 'cut', reason: `passed ${percent(score.gap)} fewer checks${price}`, ...facts };
@@ -79,15 +84,15 @@ export function judge(tasks) {
   const sorted = (runs) => runs.map((r) => r.score).sort((a, b) => a - b);
   const tied = tasks.every(({ skill, plain }) => {
     if (skill.length < MIN_RUNS || skill.length !== plain.length) return false;
-    const baseline = sorted(plain);
-    return sorted(skill).every((s, i) => Number.isFinite(s) && s === baseline[i]);
+    const other = sorted(plain);
+    return sorted(skill).every((s, i) => Number.isFinite(s) && s === other[i]);
   });
-  if (cost && tied && costGap <= -MIN_COST_GAP && cost.lower <= SURE) return { verdict: 'drafted', reason: `matching observed scores, ${percent(costGap)} cheaper`, ...facts };
-  if (cost && tied && costGap >= MIN_COST_GAP && cost.higher <= SURE) return { verdict: 'cut', reason: `matching observed scores, ${percent(costGap)} more expensive`, ...facts };
-  return { verdict: 'benched', reason: 'no clear difference from plain Claude', ...facts };
+  if (cost && tied && costGap <= -MIN_COST_GAP && cost.lower <= SURE) return { verdict: 'drafted', reason: `matching observed scores, ${percent(costGap)} ${less}`, ...facts };
+  if (cost && tied && costGap >= MIN_COST_GAP && cost.higher <= SURE) return { verdict: 'cut', reason: `matching observed scores, ${percent(costGap)} ${more}`, ...facts };
+  return { verdict: 'benched', reason: `no clear difference from ${baseline}`, ...facts };
 }
 
-/** The winner of one heat, or null when plain Claude did just as well. */
+/** The winner of one heat, or null when the agent did just as well without a skill. */
 export function pickWinner(results) {
   const rank = (r) => [-(r.scoreGap ?? 0), r.costGap ?? 0];
   return (

@@ -229,7 +229,7 @@ test('tryouts: nothing starts without a yes, and the limit can change first', as
     heats[0].arms = heat(5).arms;
     return { stopped: null, spent: 1, results: [{ need: 'ui', winner: { name: 'look' }, rivals: [{ name: 'look', verdict: 'drafted', reason: 'passed 50% more checks' }, { name: 'feel', verdict: 'benched', reason: 'no clear difference' }] }] };
   };
-  const done = app.open(new Race({ heats, rounds: 5, budget: 5, perRun: 0.5, model: 'sonnet', run }));
+  const done = app.open(new Race({ rounds: 5, choices: [{ heats, budget: 5, model: 'sonnet', run }] }));
   await until('Ready for tryouts?');
   type('\r\r'); // A double tap from the screen before.
   await new Promise((r) => setTimeout(r, 450));
@@ -248,7 +248,7 @@ test('tryouts: a sign-in problem is explained and can be continued', async (t) =
   const { app, type, until } = openApp(t);
   let n = 0;
   const run = async () => ({ results: [], spent: 0, stopped: n++ ? null : { why: 'agent', message: 'Not signed in' } });
-  app.open(new Race({ heats: [heat(1)], rounds: 5, budget: 5, perRun: 0.5, model: 'sonnet', run }));
+  app.open(new Race({ rounds: 5, choices: [{ heats: [heat(1)], budget: 5, model: 'sonnet', run }] }));
   await until('Ready');
   await new Promise((r) => setTimeout(r, 450));
   type('\r');
@@ -546,7 +546,7 @@ test('a crew from someone else opens only after a clear yes', async (t) => {
 
 test('Ctrl+C always gets you out', async (t) => {
   const { app, type } = openApp(t);
-  for (const view of [new Home(), new Welcome(), new Scouting({ idea: 'x', find: () => new Promise(() => {}), catalog: 1 }), new Race({ heats: [heat()], rounds: 5, budget: 5, perRun: 1, model: 'm', run: () => new Promise(() => {}) })]) {
+  for (const view of [new Home(), new Welcome(), new Scouting({ idea: 'x', find: () => new Promise(() => {}), catalog: 1 }), new Race({ rounds: 5, choices: [{ heats: [heat()], budget: 5, model: 'm', run: () => new Promise(() => {}) }] })]) {
     const closed = app.open(view);
     type('\x03');
     await closed;
@@ -577,7 +577,7 @@ test('random keys at random sizes never break a screen', async (t) => {
     () => new Home(),
     () => new Welcome(),
     () => new Scouting({ idea: '日本語 idea '.repeat(9), find, catalog: 9 }),
-    () => new Race({ heats: Array.from({ length: 7 }, () => heat(random(6))), rounds: 5, budget: 5, perRun: 0.5, model: 'm', run: async (o) => (o.onEvent({ type: 'plan', total: 9, saved: 1 }), { results: [], spent: 0, stopped: random(2) ? { why: 'budget' } : null }) }),
+    () => new Race({ rounds: 5, choices: [{ heats: Array.from({ length: 7 }, () => heat(random(6))), budget: 5, model: 'm', run: async (o) => (o.onEvent({ type: 'plan', total: 9, saved: 1 }), { results: [], spent: 0, stopped: random(2) ? { why: 'budget' } : null }) }] }),
     () => new Signing({ crew, picks: [], folder: '/tmp/x', write: async () => { throw new Error('no '.repeat(200)); } }),
     () => new Room(engine, { name: '日本 '.repeat(30) }),
     () => new Runner(engine, engine.agents[random(engine.agents.length)]),

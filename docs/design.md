@@ -17,8 +17,8 @@ Installers match skills to a stack but never ask whether a skill helps.
 Benchmark tools answer that, but you must already know which skills to test.
 CrewDraft joins the two and ends with a crew you can use.
 
-The rule that shapes everything: **a skill that cannot beat plain Claude does
-not make the team.** Every preloaded skill costs context on every run.
+The rule that shapes everything: **a skill that cannot beat the same agent
+without it does not make the team.** Every preloaded skill costs context on every run.
 
 ## Goals
 
@@ -69,6 +69,22 @@ not make the team.** Every preloaded skill costs context on every run.
   sides have matching sets of measured scores, including repeated values and
   the same number of runs, on every task. This describes the sample only.
   An inconclusive quality result alone cannot earn a cheaper skill a place.
+- **A comparison stays inside one harness.** Codex runs are compared with plain
+  Codex. A saved result belongs to one harness, model, task version, skill and
+  cap per run. Runs with other tool limits, another model or another thinking
+  effort are never put together: the verdict is then "we cannot tell".
+- The starting files are fingerprinted before every run, so both sides begin the
+  same.
+- **Codex has no shell here either.** Normally it does everything through one, and
+  its sandbox still lets it read the whole disk, where the hidden checks are. So
+  the session gets only five file tools, which CrewDraft runs itself inside the
+  task's folder. This needs an experimental mode of Codex that also leaves out
+  personal instructions, plugins and servers. Codex says in its answer whether it
+  did so. Version 0.174 ignores the wish without a word, so without that answer
+  no prompt is sent. We tested this with 0.180.
+- That makes a Codex tryout a bit different from daily work with Codex, which has
+  its shell. It is the same difference for both sides, and the same one Claude
+  Code has.
 - One job is finished before the next starts, so a small budget still gives a
   few clear answers. Within a job the sides take turns.
 
@@ -177,4 +193,4 @@ Guessing a price would only look exact.
 ## Later
 
 - Level 5: public leaderboard from shared results.
-- Level 6: tryouts on Codex, and community crews.
+- Level 6: community crews.

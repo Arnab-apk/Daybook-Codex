@@ -1,22 +1,30 @@
-// The tryouts as a race: plain Claude against the skills, one job at a time.
+// The tryouts as a race: the plain agent against the skills, one job at a time.
 import { drawKeys } from './app.js';
 import { drawBar, drawCrowd, drawGround, drawPlayer, spin, SPRITE } from './art.js';
 import { textWidth, wrap } from './canvas.js';
 import { C, kitFor, mix } from './colour.js';
 import { results as judgeAll } from '../tryout/heats.js';
+import { RUNNERS } from '../tryout/runners.js';
 
-const money = (n) => `$${n.toFixed(2)}`;
 const STAMP = { drafted: [' DRAFTED ', C.pitch], benched: [' BENCHED ', C.amber], cut: [' CUT ', C.coral], unsure: [' UNSURE ', C.grey] };
 const kitId = (i) => (i ? `rival${i}` : 'plain');
 
 export class Race {
   careful = true; // Enter spends money here.
 
-  /** run({ budget, signal, onEvent }) starts the heats and resolves with the outcome. */
-  constructor({ heats, rounds, budget, perRun, model, run }) {
-    Object.assign(this, { heats, rounds, budget, perRun, model, run, phase: 'ask', at: 0, spent: 0, done: 0, total: 0, saved: 0, outcome: null, notice: '', live: new Map(), stamped: 0 });
-    this.runs = heats.reduce((n, h) => n + h.arms.length, 0) * rounds;
-    this.places = new Map();
+  /**
+   * choices: [{ harness, heats, budget, model, run }], the usual one first.
+   * run({ budget, signal, onEvent }) starts the heats and resolves with the outcome.
+   */
+  constructor({ rounds, choices }) {
+    Object.assign(this, { rounds, choices, phase: 'ask', at: 0, spent: 0, done: 0, total: 0, saved: 0, outcome: null, notice: '', live: new Map(), stamped: 0 });
+    this.choose(0);
+  }
+
+  choose(i) {
+    const { harness = 'claude', heats, budget, model, run } = this.choices[i];
+    Object.assign(this, { chosen: i, harness, runner: RUNNERS[harness], heats, budget, model, run, places: new Map() });
+    this.runs = heats.reduce((n, h) => n + h.arms.length, 0) * this.rounds;
   }
 
   moving() {
@@ -26,9 +34,11 @@ export class Race {
   key(key) {
     if (this.phase === 'ask') {
       if (key.name === 'esc') return this.close(null);
-      if (key.name === '+' || key.name === '=') this.budget += 1;
-      if (key.name === '-') this.budget = Math.max(1, this.budget - 1);
-      if (key.name === 'd') return this.close({ outcome: null });
+      const { step, least } = this.runner;
+      if (key.name === '+' || key.name === '=') this.budget += step;
+      if (key.name === '-') this.budget = Math.max(least, this.budget - step);
+      if (key.name === 'tab') return this.choose((this.chosen + 1) % this.choices.length);
+      if (key.name === 'd') return this.close({ outcome: null, harness: null });
       if (key.name === 'enter' || key.name === 'y') return this.start();
       return;
     }
@@ -38,7 +48,7 @@ export class Race {
     if (this.phase === 'race' && (key.name === 's' || key.name === 'esc')) return this.interrupt();
     if (this.phase === 'done') {
       if (key.name === 'esc') return this.close(null);
-      if (key.name === 'enter') return this.close({ outcome: this.outcome });
+      if (key.name === 'enter') return this.close({ outcome: this.outcome, harness: this.harness });
       if (key.name === 'r' && this.outcome.stopped) this.start();
     }
   }
@@ -66,7 +76,7 @@ export class Race {
       if (this.follow) this.at = this.heats.indexOf(e.heat);
     }
     if (e.type === 'done' || e.type === 'failed') this.live.get(id)?.shift();
-    if (e.type === 'done') Object.assign(this, { spent: e.spent, done: e.done, notice: `${e.arm.name}: ${e.run.passed} of ${e.run.total} checks for ${money(e.run.cost)}` });
+    if (e.type === 'done') Object.assign(this, { spent: e.spent, done: e.done, notice: `${e.arm.name}: ${e.run.passed} of ${e.run.total} checks for ${this.runner.show(this.runner.used(e.run))}` });
     this.app.redraw();
   }
 
@@ -87,7 +97,7 @@ export class Race {
     const title = this.phase === 'done' ? 'Results' : 'Tryouts';
     canvas.text(1, 0, title, { fg: C.amber, bold: true });
     if (this.phase === 'ask') return this.question(canvas, W, H, frame);
-    const right = `${this.done}/${this.total} runs · ${money(this.spent)} of ${money(this.budget)}`;
+    const right = `${this.done}/${this.total} runs · ${this.runner.brief(this.spent)} of ${this.runner.show(this.budget)}`;
     canvas.text(W - textWidth(right) - 1, 0, right, { fg: C.grey });
     drawBar(canvas, 9, 0, Math.max(0, W - textWidth(right) - 12), this.total ? this.done / this.total : 0, [C.pitch, C.amber]);
 
@@ -110,17 +120,18 @@ export class Race {
   }
 
   question(canvas, W, H, { t }) {
+    const { plain, title, show, perRun } = this.runner;
     const w = Math.min(66, W - 4);
     const x = Math.floor((W - w) / 2);
     const lines = [
-      ...wrap(`Each skill races plain Claude on real tasks, ${this.rounds} times each. Hidden checks decide who wins.`, w - 6),
+      ...wrap(`Each skill races ${plain} on real tasks, ${this.rounds} times each. Hidden checks decide who wins.`, w - 6),
       '',
       `Jobs     ${this.heats.map((h) => h.label).join(', ')}`,
-      `Runs     up to ${this.runs}, with ${this.model}`,
-      `Limit    ${money(this.budget)}, it stops before passing this`,
-      ...(this.runs > this.budget / 0.1 ? ['         One job is finished at a time, so a small limit still helps'] : []),
+      `Runs     up to ${this.runs} on ${title}${this.model ? `, with ${this.model}` : ''}`,
+      `Limit    ${show(this.budget)}, it stops before passing this`,
+      ...(this.runs * perRun > this.budget * 2 ? ['         One job is finished at a time, so a small limit still helps'] : []),
       '',
-      ...wrap('These runs use your own Claude Code account. Results are saved, so nothing is tested twice.', w - 6),
+      ...wrap(`These runs use your own ${title} account. Results are saved, so nothing is tested twice.`, w - 6),
     ].flatMap((l) => (textWidth(l) > w - 6 ? wrap(l.trim(), w - 15).map((part, i) => (i || l.startsWith(' ') ? `         ${part}` : part)) : [l]));
     const h = lines.length + 4;
     const y = Math.max(1, Math.floor((H - h) / 2) - 1);
@@ -131,7 +142,7 @@ export class Race {
     }
     canvas.box(x, y, w, h, { fg: C.amber, title: 'Ready for tryouts?', titleStyle: { fg: C.chalk, bold: true } });
     lines.forEach((line, i) => canvas.text(x + 3, y + 2 + i, line, { fg: line.startsWith('Limit') ? C.amber : line.startsWith('     ') ? C.grey : C.chalk }));
-    drawKeys(canvas, H - 1, [['Enter', 'start'], ['+-', 'limit'], ['d', 'skip, pick by match'], ['Esc', 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [['Enter', 'start'], ['+-', 'limit'], this.choices.length > 1 && ['Tab', `test on ${RUNNERS[this.choices[(this.chosen + 1) % this.choices.length].harness ?? 'claude'].title}`], ['d', 'skip, pick by match'], ['Esc', 'back']], 1, this.app);
   }
 
   track(canvas, y, W, heat, { t, dt }) {
@@ -175,8 +186,8 @@ export class Race {
         canvas.text(2, line, running ? spin(t + j) : arm.runs.length >= this.rounds ? '✓' : '·', { fg: running ? C.amber : C.grey });
         canvas.text(4, line, arm.name, { fg: shirt, bold: !arm.plain }, nameWidth - 2);
         const score = arm.runs.length ? arm.runs.reduce((a, r) => a + r.score, 0) / arm.runs.length : null;
-        const cost = arm.runs.length ? arm.runs.reduce((a, r) => a + r.cost, 0) / arm.runs.length : null;
-        const facts = score === null ? '' : `${String(Math.round(score * 100)).padStart(3)}%  ${money(cost)}`;
+        const cost = arm.runs.length ? arm.runs.reduce((a, r) => a + this.runner.used(r), 0) / arm.runs.length : null;
+        const facts = score === null ? '' : `${String(Math.round(score * 100)).padStart(3)}%  ${this.runner.brief(cost)}`;
         const x = 4 + nameWidth;
         const verdict = verdicts?.find((r) => r.need === heat.need)?.rivals.find((r) => r.name === arm.name);
         if (verdicts) {

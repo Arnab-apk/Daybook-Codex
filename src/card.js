@@ -12,7 +12,7 @@ const VERDICTS = ['drafted', 'benched', 'cut', 'unsure', 'untested'];
 
 export class CardError extends Error {}
 
-export function makeCard(spec, picks, { model = null } = {}) {
+export function makeCard(spec, picks, { model = null, harness = 'claude' } = {}) {
   return {
     crewdraft: VERSION,
     name: spec.name,
@@ -21,6 +21,8 @@ export function makeCard(spec, picks, { model = null } = {}) {
     stack: spec.stack,
     needs: spec.needs,
     model,
+    // Which agent the results are about. Left out for Claude Code, as before.
+    ...(harness !== 'claude' && { harness }),
     picks: picks.map((p) => ({
       need: p.need,
       verdict: p.verdict,
@@ -68,6 +70,7 @@ export function parseCard(text) {
       stack: oneOf(raw.stack, Object.keys(STACKS), 'stack'),
       needs: Object.keys(NEEDS).filter((n) => raw.needs.includes(n)),
     },
+    harness: oneOf(raw.harness ?? 'claude', ['claude', 'codex'], 'harness'),
     model: typeof raw.model === 'string' && /^[\w.@:/-]{1,80}$/.test(raw.model) ? raw.model : null,
     picks,
   };

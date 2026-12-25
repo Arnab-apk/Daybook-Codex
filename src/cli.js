@@ -8,11 +8,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD_FILE, checkInstalled, openCard } from './card.js';
 import { Engine } from './crew/engine.js';
-import { HARNESSES, isHarness, PERMISSIONS } from './harness/index.js';
+import { HARNESSES, installed, isHarness, PERMISSIONS } from './harness/index.js';
 import { buildPicks, draftCrew, loadCrew } from './flow.js';
 import { isRepo } from './skills.js';
 import { loadCatalog, loadSource, scout } from './scout.js';
 import { planHeats, preview, runHeats } from './tryout/heats.js';
+import { RUNNERS } from './tryout/runners.js';
 import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
@@ -44,17 +45,21 @@ ${bold('Choosing')}
   --source <repo>      Also look in this GitHub repo (owner/name). Repeatable
   --rivals <n>         Skills competing for each job, 1 to 3. Default 2
 
-${bold('Tryouts')} (these use Claude Code, so they use your plan or credits)
+${bold('Tryouts')} (these use your Claude or Codex plan, or credits)
   --plan               Preview tryout cache reuse and cost caps without model calls
   --no-tryouts         Pick by match only. Free
   --only <needs>       Test only these, like ui,api
   --rounds <n>         Runs per skill, 4 to 20. Default 5
-  --budget <usd>       Stop before spending more than this. Default 5
-  --model <model>      Default sonnet
+  --agent codex        Test on Codex. Skills are only compared with plain Codex
+                       then, never with Claude. Default: Claude Code
+  --budget <usd>       Claude Code: stop before spending more. Default 5
+  --token-budget <n>   Codex: stop before using more, like 500k. Default 2M
+  --model <model>      Default: sonnet, or the one Codex picks itself
   --parallel <n>       Runs at the same time, 1 to 8. Default 3
 
 ${bold('Crew')}
-  --agent <name>       claude or codex. Who runs the crew. You can also choose
+  --agent <name>       claude or codex. Who runs the crew, and who does the
+                       tryouts if you run any. You can also choose
                        in the app, for each agent
   --mode <name>       balanced (default), eco, adaptive or performance
   --eco-claude <m>    Optional Claude model for new eco tasks
@@ -91,8 +96,9 @@ const OPTIONS = {
   only: { type: 'string' },
   rounds: { type: 'string', default: '5' },
   plan: { type: 'boolean' },
-  budget: { type: 'string', default: '5' },
-  model: { type: 'string', default: 'sonnet' },
+  budget: { type: 'string' },
+  'token-budget': { type: 'string' },
+  model: { type: 'string' },
   parallel: { type: 'string', default: '3' },
   mode: { type: 'string', default: 'balanced' },
   'eco-claude': { type: 'string' },
@@ -175,25 +181,42 @@ const scoutJson = (spec, { slots, removed, scouted }) => ({
   removed,
 });
 
-const money = (n) => `$${n.toFixed(2)}`;
+/** Tryouts run on what the crew will run on, or on what is there. */
+const tester = (flags) => RUNNERS[flags.agent ?? (installed().includes('claude') ? 'claude' : installed()[0] ?? 'claude')];
+
+/** `500k` or `2M`. */
+function tokenBudget(flags) {
+  if (flags['token-budget'] === undefined) return undefined;
+  const [, n, unit = ''] = flags['token-budget'].match(/^(\d+(?:\.\d+)?)([km]?)$/i) ?? [];
+  const tokens = Math.round(Number(n) * { '': 1, k: 1e3, m: 1e6 }[unit.toLowerCase()]);
+  if (!(tokens >= 10_000 && tokens <= 1e9)) throw new UsageError('--token-budget must be a number of tokens, like 500k or 2M.');
+  return tokens;
+}
+
+/** Dollars for Claude Code and tokens for Codex. One is never taken for the other. */
+const limits = (flags) => ({ usd: number(flags.budget ?? String(RUNNERS.claude.budget), 'budget', 0.1, 1000, false), tokens: tokenBudget(flags) ?? RUNNERS.codex.budget });
 
 function tryoutPlan(slots, tasks, flags) {
   const only = flags.only?.split(',').map((n) => n.trim()).filter(Boolean);
   for (const need of only ?? []) if (!tasks.some((t) => t.need === need)) throw new UsageError(`--only: there is no tryout for "${need}". Use: ${tasks.map((t) => t.need).join(', ')}`);
-  return planHeats(slots, tasks).filter((h) => !only || only.includes(h.need));
+  return planHeats(slots, tasks, tester(flags).id).filter((h) => !only || only.includes(h.need));
 }
 
 function tryoutOptions(flags) {
-  if (!/^[\w.@:/-]{1,80}$/.test(flags.model)) throw new UsageError('--model does not look like a model name.');
+  const runner = tester(flags);
+  if (flags.model !== undefined && !/^[\w.@:/-]{1,80}$/.test(flags.model)) throw new UsageError('--model does not look like a model name.');
+  const { usd, tokens } = limits(flags);
   return {
+    harness: runner.id,
     rounds: number(flags.rounds, 'rounds', 4, 20),
-    budget: number(flags.budget, 'budget', 0.1, 1000, false),
+    budget: runner.unit === 'usd' ? usd : tokens,
     parallel: number(flags.parallel, 'parallel', 1, 8),
-    model: flags.model,
+    model: flags.model ?? runner.model,
   };
 }
 
 async function tryOut(heats, options, flags) {
+  const { show, used } = RUNNERS[options.harness];
   const quiet = flags.json;
   const stop = new AbortController();
   const onInterrupt = () => {
@@ -211,12 +234,12 @@ async function tryOut(heats, options, flags) {
         if (quiet) return;
         if (e.type === 'plan') {
           bar.done();
-          say(`\n${bold('Tryouts')}  ${e.total} runs${e.saved ? `, ${e.saved} already done before` : ''}, stops at ${money(options.budget)}\n`);
+          say(`\n${bold('Tryouts')}  ${e.total} runs${e.saved ? `, ${e.saved} already done before` : ''}, stops at ${show(options.budget)}\n`);
         }
         if (e.type === 'done') {
           bar.done();
-          say(`  ${dim(e.heat.label)}  ${clean(e.arm.name)}  ${e.run.passed}/${e.run.total} checks  ${money(e.run.cost)}${e.run.note ? yellow(`  ${e.run.note}`) : ''}`);
-          bar.update(`${e.done}/${e.total} runs, ${money(e.spent)} spent`);
+          say(`  ${dim(e.heat.label)}  ${clean(e.arm.name)}  ${e.run.passed}/${e.run.total} checks  ${show(used(e.run))}${e.run.note ? yellow(`  ${e.run.note}`) : ''}`);
+          bar.update(`${e.done}/${e.total} runs, ${show(e.spent)} used`);
         }
       },
     });
@@ -245,15 +268,16 @@ function showResults(outcome) {
   if (stopped?.why === 'agent') say(red(`\nStopped early: ${clean(stopped.message)}`) + '\nFinished runs are saved. Fix this and run it again to continue.');
   if (stopped?.why === 'error') say(red(`\nSomething broke in CrewDraft itself: ${clean(stopped.message)}`));
   if (stopped?.why === 'cancelled') say(yellow('\nStopped. Run it again to continue.'));
-  say(dim(`\n${outcome.done} runs, ${money(outcome.spent)} by Claude Code's own estimate.`));
+  const { title, show, unit } = RUNNERS[outcome.harness];
+  say(dim(`\n${outcome.done} runs, ${show(outcome.spent)} ${unit === 'usd' ? `by ${title}'s own estimate` : `counted by ${title}, without what it read from cache`}.`));
 }
 
-function showCrew(crew, picks) {
+function showCrew(crew, picks, testedOn) {
   say(`\n${bold('Your crew')}\n`);
   const reason = (name) => picks.find((p) => p.skill?.name === name);
   for (const role of crew) {
     say(`${cyan(role.title)}  ${dim(role.job)}`);
-    if (!role.skills.length) say(dim('  No extra skill. Plain Claude does this well.'));
+    if (!role.skills.length) say(dim(`  No extra skill. Plain ${testedOn === 'codex' ? 'Codex' : 'Claude'} does this well.`));
     else say(table(role.skills.map((s) => [bold(clean(s.name)), reason(s.name).verdict === 'untested' ? dim(`not tested, ${clean(reason(s.name).reason)}`) : green(clean(reason(s.name).reason))])));
   }
   const left = picks.filter((p) => !p.skill);
@@ -263,15 +287,16 @@ function showCrew(crew, picks) {
 async function setUp(dir, spec, picks, flags) {
   const target = path.resolve(dir);
   await mkdir(target, { recursive: true });
-  const { crew, written } = await draftCrew(target, spec, picks, { force: flags.force, model: flags.model });
+  const { crew, written } = await draftCrew(target, spec, picks, { force: flags.force, model: flags.model, harness: flags.testedOn });
   if (flags.json) return say(JSON.stringify({ spec, crew: crew.map((r) => ({ id: r.id, skills: r.skills.map((s) => s.id) })), written }, null, 2));
-  showCrew(crew, picks);
+  showCrew(crew, picks, flags.testedOn);
   say(`\n${green(`Wrote ${written.length} files`)} to ${target}`);
   say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}, or run ${bold('crewdraft')} for the control room`);
 }
 
 async function ideaCommand(command, idea, flags) {
   const options = tryoutOptions(flags);
+  if (options.harness === 'codex' && flags.budget !== undefined && flags['token-budget'] === undefined && (command === 'tryout' || flags.tryouts)) throw new UsageError('Codex counts tokens, not dollars. Use --token-budget, like --token-budget 2M.');
   const tasks = await loadTasks();
   tryoutPlan([], tasks, flags); // Fail on a bad flag before asking anything.
   if (command === 'draft' && !flags.force && existsSync(path.join(flags.dir, CARD_FILE))) throw new UsageError(`There is already a crew here (${CARD_FILE}). Use another folder with --dir, or --force to replace it.`);
@@ -282,6 +307,7 @@ async function ideaCommand(command, idea, flags) {
 
   let outcome = null;
   const heats = tryoutPlan(found.slots, tasks, flags);
+  const { title, show, unit } = RUNNERS[options.harness];
   if (flags.plan) {
     const plan = await preview(heats, options);
     if (flags.json) return say(JSON.stringify(plan, null, 2));
@@ -290,7 +316,7 @@ async function ideaCommand(command, idea, flags) {
       say(cyan(task.task));
       say(table(task.arms.map((a) => [clean(a.name), a.saved + ' cached', a.remaining + ' new'])));
     }
-    say('At the per-run cap ' + money(plan.fullCapUsd) + ' total. Budget ' + money(plan.budgetUsd) + '.');
+    say('On ' + title + '. At the per-run cap ' + show(plan.fullCapUsd ?? plan.fullCapTokens) + ' total. Budget ' + show(plan.budgetUsd ?? plan.budgetTokens) + '.');
     if (!plan.fitsAtCap) say(yellow(plan.canStart ? 'The budget may stop the tryout early.' : 'The budget cannot cover one run.'));
     return say('No model calls made.');
   }
@@ -299,10 +325,10 @@ async function ideaCommand(command, idea, flags) {
   if (test && heats.length && !flags.yes) {
     const runs = heats.reduce((n, h) => n + h.arms.length, 0) * options.rounds;
     if (!isInteractive()) {
-      if (command === 'tryout') throw new UsageError(`This would start up to ${runs} Claude Code runs, up to ${money(options.budget)}. Add --yes to agree.`);
-      throw new UsageError(`Add --yes to run tryouts (up to ${money(options.budget)}), or --no-tryouts to pick by match only.`);
+      if (command === 'tryout') throw new UsageError(`This would start up to ${runs} ${title} runs, up to ${show(options.budget)}. Add --yes to agree.`);
+      throw new UsageError(`Add --yes to run tryouts (up to ${show(options.budget)}), or --no-tryouts to pick by match only.`);
     }
-    say(`\nTryouts run Claude Code up to ${runs} times. They stop before ${bold(money(options.budget))}.`);
+    say(`\nTryouts run ${title} up to ${runs} times. They stop before ${bold(show(options.budget))}.`);
     test = await confirm('Run the tryouts?', false);
     if (!test && command === 'tryout') return say('Nothing was run.');
   }
@@ -323,7 +349,7 @@ async function ideaCommand(command, idea, flags) {
 
   const picks = buildPicks(found.slots, outcome?.results);
   if (isInteractive() && !flags.yes && !flags.json && !(await confirm(`\nSet up this crew in ${path.resolve(flags.dir)}?`, true))) return say('Nothing was written.');
-  return setUp(flags.dir, spec, picks, { ...flags, model: outcome ? flags.model : null });
+  return setUp(flags.dir, spec, picks, { ...flags, model: outcome ? options.model : null, testedOn: options.harness });
 }
 
 async function useCommand(from, flags) {
@@ -346,7 +372,7 @@ async function useCommand(from, flags) {
     if (!(await confirm('\nSet up this crew? Its results were measured by whoever made the card.', false))) return say('Nothing was written.');
   }
   // Their idea is not yours, and their words should not steer your agents.
-  return setUp(flags.dir, { ...card.spec, idea: 'New project', name: 'new-project' }, card.picks, { ...flags, model: card.model });
+  return setUp(flags.dir, { ...card.spec, idea: 'New project', name: 'new-project' }, card.picks, { ...flags, model: card.model, testedOn: card.harness });
 }
 
 async function checkCommand(flags) {
@@ -362,9 +388,9 @@ async function checkCommand(flags) {
 
 async function appCommand(command, idea, flags) {
   if (!PERMISSIONS.includes(flags.permission)) throw new UsageError(`--permission must be one of: ${PERMISSIONS.join(', ')}`);
-  if (flags.agent && !isHarness(flags.agent)) throw new UsageError(`--agent must be one of: ${Object.keys(HARNESSES).join(', ')}`);
   if (flags['crew-model'] && !/^[\w.@:/-]{1,80}$/.test(flags['crew-model'])) throw new UsageError('--crew-model does not look like a model name.');
-  const { rounds, budget, parallel, model } = tryoutOptions(flags);
+  const { harness: testOn, rounds, parallel } = tryoutOptions(flags);
+  const { usd, tokens } = limits(flags);
   tryoutPlan([], await loadTasks(), flags);
   if (idea) buildSpec(idea, { kind: flags.kind, stack: flags.stack });
   if (command === 'open' && !Engine.hasCrew(flags.dir)) throw new UsageError(`There is no crew in ${path.resolve(flags.dir)}. Start one with: crewdraft "your idea"`);
@@ -372,8 +398,8 @@ async function appCommand(command, idea, flags) {
   const { startApp } = await import('./tui/start.js');
   const options = {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
-    only: flags.only?.split(',').map((n) => n.trim()), rounds, budget, parallel, model,
-    mode: flags.mode, isolate: flags.isolate, checks: flags.check, repairs: flags.repairs === undefined ? undefined : number(flags.repairs, 'repairs', 0, 3), ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
+    only: flags.only?.split(',').map((n) => n.trim()), rounds, parallel, testOn, model: flags.model,
+    budget: usd, tokenBudget: tokens, mode: flags.mode, isolate: flags.isolate, checks: flags.check, repairs: flags.repairs === undefined ? undefined : number(flags.repairs, 'repairs', 0, 3), ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
     harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
@@ -389,6 +415,7 @@ export async function main(argv) {
     throw new UsageError(error.message.split('. ')[0]);
   }
   const { values: flags, positionals } = parsed;
+  if (flags.agent && !isHarness(flags.agent)) throw new UsageError(`--agent must be one of: ${Object.keys(HARNESSES).join(', ')}`);
   if (!MODES.includes(flags.mode)) throw new UsageError('Choose --mode ' + MODES.join(', '));
   for (const key of ['eco-claude', 'eco-codex']) {
     if (flags[key] !== undefined && !/^[\w][\w.@:/-]{0,79}$/.test(flags[key])) throw new UsageError('Invalid model for --' + key);

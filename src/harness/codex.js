@@ -24,9 +24,9 @@ export function locate(env = process.env) {
 }
 
 /** One running app-server and the messages going back and forth. */
-class Server {
-  constructor(program, { cwd, onEvent = () => {}, onAsk = () => null }) {
-    this.child = start(program, ['app-server'], { cwd });
+export class Server {
+  constructor(program, { cwd, args = [], onEvent = () => {}, onAsk = () => null }) {
+    this.child = start(program, ['app-server', ...args], { cwd });
     this.waiting = new Map();
     this.count = 0;
     this.err = '';
@@ -75,8 +75,8 @@ class Server {
     });
   }
 
-  async hello() {
-    await this.ask('initialize', { clientInfo: CLIENT });
+  async hello(capabilities) {
+    await this.ask('initialize', { clientInfo: CLIENT, ...(capabilities && { capabilities }) });
     this.send({ method: 'initialized' });
   }
 
@@ -164,7 +164,7 @@ export function settings(permission, allow = []) {
 }
 
 /** Tokens that were not read from cache, which is what mostly counts against a plan. */
-const fresh = (u = {}) => Math.max(0, (u.inputTokens ?? 0) - (u.cachedInputTokens ?? 0)) + (u.outputTokens ?? 0);
+export const fresh = (u = {}) => Math.max(0, (u.inputTokens ?? 0) - (u.cachedInputTokens ?? 0)) + (u.outputTokens ?? 0);
 
 export function readLimits({ rateLimits, rateLimitsByLimitId } = {}) {
   const found = rateLimitsByLimitId?.codex ?? rateLimits ?? {};

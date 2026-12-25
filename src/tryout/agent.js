@@ -5,6 +5,10 @@ import { start, stopProgram } from '../harness/process.js';
 
 export class AgentError extends Error {}
 
+const TOOLS = 'Read,Edit,Write,Glob,Grep';
+/** What an agent may do here. Runs with different rules are never compared. */
+export const RULES = `restricted: ${TOOLS}`;
+
 export function tryoutArgs({ model, perRun, skillFile }) {
   const args = [
     '-p',
@@ -13,7 +17,7 @@ export function tryoutArgs({ model, perRun, skillFile }) {
     // both sides start equal and a skill cannot reach further than the files.
     '--restricted',
     '--strict-mcp-config',
-    '--tools', 'Read,Edit,Write,Glob,Grep',
+    '--tools', TOOLS,
     '--permission-mode', 'acceptEdits',
     '--permission-prompts', 'none',
     '--no-session-persistence',

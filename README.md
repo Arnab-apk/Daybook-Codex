@@ -9,7 +9,7 @@
   <a href="https://github.com/Arnab-apk/Daybook-Codex/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-465469"></a>
 </p>
 
-Give Claude Code the same task with and without a skill. CrewDraft compares the checks each run passes and what it costs. Then you can assign the selected skills to **Claude Code or Codex** agents, review changes and track token usage in one terminal.
+Give Claude Code or Codex the same task with and without a skill. CrewDraft compares the checks each run passes and what it costs. Then you can assign the selected skills to **Claude Code or Codex** agents, review changes and track token usage in one terminal.
 
 <p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
 
@@ -68,7 +68,7 @@ Try a project idea without spending credits or writing files.
 crewdraft scout "food waste tracker for my hostel"
 ```
 
-The results group suggested skills by job, including screens, APIs and databases. To test just the interface skills, run the next command in an interactive terminal. **Tryouts use your Claude Code plan or credits.**
+The results group suggested skills by job, including screens, APIs and databases. To test just the interface skills, run the next command in an interactive terminal. **Tryouts use your Claude Code plan or credits**, or your Codex plan with `--agent codex`.
 
 ```bash
 crewdraft tryout "food waste tracker for my hostel" --only ui --rounds 5
@@ -79,7 +79,7 @@ In the [meal booking task](https://github.com/Arnab-apk/Daybook-Codex/tree/main/
 | What you want to do | What you need |
 | --- | --- |
 | Take the tour, scout skills or select by match | No model account |
-| Compare a skill with a baseline | [Claude Code](https://claude.com/claude-code) |
+| Compare a skill with a baseline | [Claude Code](https://claude.com/claude-code), or a recent [Codex CLI](https://developers.openai.com/codex/cli) |
 | Run a crew and review its work | Claude Code, [Codex CLI](https://developers.openai.com/codex/cli) or both |
 | Inspect saved usage and handovers | A local crew record |
 
@@ -99,9 +99,9 @@ crewdraft "food waste tracker for my hostel"
 | `k` `x` | Change the kind of app, or the stack |
 | `1` to `4` | Add or remove logins, payments, AI and live updates |
 | `d` | Skip the tryouts and pick by match. **Free** |
-| `Enter` | Test the skills first. **Uses your Claude plan** |
+| `Enter` | Test the skills first. **Uses your Claude or Codex plan** |
 
-**2. Run the tryouts, if you want.** You see the limit first and change it with `+` and `-`. `Enter` starts. Each skill does the same task as plain Claude, and hidden checks score the work.
+**2. Run the tryouts, if you want.** You see the limit first and change it with `+` and `-`. `Tab` tests on Codex instead of Claude Code. `Enter` starts. Each skill does the same task as the same agent without it, and hidden checks score the work.
 
 **3. Set up the crew.** `Tab` chooses Claude Code or Codex. Then choose the folder and press `Enter`. Your own files are never replaced unless you press `Ctrl+F`.
 
@@ -249,6 +249,18 @@ Set `--eco-claude` or `--eco-codex` to route new eco sessions to a model you hav
 
 Run `crewdraft tokens forecast --json` to estimate remaining turns from the last 20 positive spend samples for each harness. Estimates start after three samples and exclude in-flight spend.
 
+### Test skills on Codex
+
+```bash
+crewdraft tryout "food waste tracker for my hostel" --only ui --agent codex --plan
+```
+
+In the app, press `Tab` before the tryouts start. `--agent codex` also makes Codex run the crew afterwards.
+
+- A skill is compared with plain Codex on the same tasks and starting files. Results from Claude Code and Codex are kept apart and never compared. A skill can win on one and lose on the other.
+- Codex reports tokens and no price, so its tryouts have their own limit in tokens: 2 million, and at most 100k for one run. Change it with `--token-budget 500k`. `--budget` stays for Claude Code dollars.
+- Codex gets the same five file tools as Claude Code here: read, write, edit, find and search. It has no shell, no web access, and does not read your own Codex instructions, plugins or servers. CrewDraft checks that Codex really did this. An older version that cannot is refused, so update with `npm install -g @openai/codex@latest`.
+
 ### Preview a benchmark before spending credits
 
 ```bash
@@ -274,7 +286,7 @@ crewdraft accounts                                          # connect, and see w
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| `--agent <name>` | `claude` or `codex` runs the crew | what you chose before |
+| `--agent <name>` | `claude` or `codex` runs the crew, and the tryouts if there are any | what you chose before. Tryouts: Claude Code |
 | `--crew-model <name>` | Model for the crew | the tool's own |
 | `--permission <mode>` | `auto`, `acceptEdits` or `manual` | `auto` |
 | `--kind <kind>` | `web`, `mobile`, `api` or `cli` | from your idea |
@@ -289,8 +301,9 @@ crewdraft accounts                                          # connect, and see w
 | `--repairs <n>` | How often an agent may fix a failed check by itself, 0 to 3 | 0, or what you chose before |
 | `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
 | `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
-| `--budget <usd>` | Spending limit | 5 |
-| `--model <name>` | Model for the tryouts | `sonnet` |
+| `--budget <usd>` | Limit for Claude Code, in dollars | 5 |
+| `--token-budget <n>` | Limit for Codex, in tokens, like `500k` | `2M` |
+| `--model <name>` | Model for the tryouts | `sonnet`, or the one Codex picks |
 | `--parallel <n>` | Tryout runs at the same time, 1 to 8 | 3 |
 | `--dir <folder>` | Work in this folder | here |
 | `--force` | Replace files that are already there | |
@@ -337,7 +350,7 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 - We measured the verdict on 2,000 made-up tryouts with five runs a side. A skill that changes nothing still gets drafted by luck about 8% of the time. A true 30-point gain is found about 92% of the time, a 20-point gain about 61%. Use `--rounds 10` for a closer look.
 - There is one task per job so far: design, database, API, security, bug fixing and testing. A skill can be great at something we do not test. Skills for other jobs are picked by match and marked **not tested**.
 - Results depend on the model. CrewDraft remembers them for 30 days and never mixes models.
-- Tryouts run on Claude Code only. A skill that helps Claude may help Codex less, or more. We have not measured that.
+- A result is about the tool it was measured on. A skill that helps Claude may help Codex less, or more.
 
 ## Money
 
@@ -352,7 +365,7 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 - Skills are fetched at a fixed commit and checked against a fingerprint.
 - CrewDraft blocks hidden characters, "ignore your instructions", disguised code and key theft. Skills from outside the catalog are also blocked if they run commands on load, add hooks or approve themselves.
 - If [SkillSpector](https://github.com/NVIDIA/SkillSpector) is installed, it gives a second opinion.
-- During tryouts the agent has no shell and no web access. The code it writes runs in a locked-down Node process that cannot read your files, start programs or see your keys. Node 22 cannot block the network there.
+- During tryouts the agent has no shell and no web access, on Claude Code and on Codex. The code it writes runs in a locked-down Node process that cannot read your files, start programs or see your keys. Node 22 cannot block the network there.
 - The crew works in your project. `y` allows exactly the action you see and nothing more. Codex also stays in its sandbox: it writes in the project folder only and has no network. A step that needs more is reviewed first.
 - You sign in on each tool's own page, in your browser. CrewDraft never sees a password or a key.
 - To undo changes, CrewDraft keeps copies of your project's files in its cache folder on your computer. It leaves out `.env` files and everything in `.gitignore`.

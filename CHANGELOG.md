@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tryouts on Codex with `--agent codex`, or `Tab` in the app. Skills are compared with plain Codex, limits and results are in tokens (`--token-budget`), and Codex gets the same five file tools as Claude Code. Saved Claude Code results stay valid
+- `--agent codex` now also decides who does the tryouts. Before, they always ran on Claude Code
 - Checks: choose commands with `k` or `--check` that must pass before a task counts as done. Failed tasks stay visible with the output. A repair needs your yes, or a number you allowed before with `--repairs`, and always has to fit in the limit
 - Own copies: with `i` or `--isolate`, each task works in a detached git worktree in the cache. Results come in when the task is done, and never replace what you changed in the meantime
 - Dropped and undone changes can be brought back with `u`

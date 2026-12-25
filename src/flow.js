@@ -6,6 +6,7 @@ import { CARD_FILE, cardSkills, makeCard, openCard } from './card.js';
 import { activeFiles, trust } from './crew/record.js';
 import { ConflictError, crewFiles, planCrew, writeCrew } from './draft.js';
 import { checkSkill } from './safety.js';
+import { RUNNERS } from './tryout/runners.js';
 
 /** One pick per need, from tryout results where there are any. */
 export function buildPicks(slots, heatResults = []) {
@@ -27,11 +28,11 @@ export function buildPicks(slots, heatResults = []) {
 }
 
 /** Writes the crew and its card. Returns what was written. */
-export async function draftCrew(dir, spec, picks, { force = false, model = null } = {}) {
+export async function draftCrew(dir, spec, picks, { force = false, model = null, harness = 'claude' } = {}) {
   const active = activeFiles(dir); // Before we add anything.
   const crew = planCrew(spec, picks);
   const files = crewFiles(spec, crew, picks.filter((p) => p.skill).map((p) => p.files));
-  const card = Buffer.from(`${JSON.stringify(makeCard(spec, picks, { model }), null, 2)}\n`);
+  const card = Buffer.from(`${JSON.stringify(makeCard(spec, picks, { model, harness }), null, 2)}\n`);
   const cardPath = path.join(dir, CARD_FILE);
   if (existsSync(cardPath) && !force && !(await readFile(cardPath)).equals(card)) throw new ConflictError([CARD_FILE]);
   const written = await writeCrew(dir, files, { force });
@@ -44,11 +45,12 @@ export async function draftCrew(dir, spec, picks, { force = false, model = null 
 const GAP = (n) => `${Math.round(Math.abs(n) * 100)}%`;
 
 /** Rebuilds the words from the card's numbers. A card cannot bring its own text. */
-export function describePick(pick) {
+export function describePick(pick, harness = 'claude') {
+  const { plain, less, more } = RUNNERS[harness];
   if (pick.verdict === 'untested') return 'not tested';
   if (pick.verdict === 'unsure') return 'too few runs to tell';
-  if (pick.verdict === 'benched') return 'no clear difference from plain Claude';
-  const cost = pick.costGap === null ? '' : `, ${GAP(pick.costGap)} ${pick.costGap < 0 ? 'cheaper' : 'more expensive'}`;
+  if (pick.verdict === 'benched') return `no clear difference from ${plain}`;
+  const cost = pick.costGap === null ? '' : `, ${GAP(pick.costGap)} ${pick.costGap < 0 ? less : more}`;
   if (pick.scoreGap === null) return pick.verdict;
   if (pick.scoreGap === 0) return `same average score${cost}`;
   return `passed ${GAP(pick.scoreGap)} ${pick.scoreGap > 0 ? 'more' : 'fewer'} checks${cost}`;
@@ -61,11 +63,11 @@ export async function loadCrew(from, { scanner, fetcher, trusted = new Set() } =
   const byName = new Map(skills.map((s) => [s.name, s]));
   const picks = await Promise.all(
     card.picks.map(async (pick) => {
-      if (!pick.skill) return { ...pick, files: null, reason: describePick(pick) };
+      if (!pick.skill) return { ...pick, files: null, reason: describePick(pick, card.harness) };
       const files = byName.get(pick.skill.name);
       // Only the exact version we picked by hand counts as trusted.
       const safety = await checkSkill(files, { trusted: trusted.has(pick.skill.sha256), scanner });
-      return { ...pick, files, safety, reason: describePick(pick) };
+      return { ...pick, files, safety, reason: describePick(pick, card.harness) };
     }),
   );
   return { ...card, picks };

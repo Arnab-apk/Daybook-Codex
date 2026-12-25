@@ -7,7 +7,7 @@ import { runSandboxed } from './sandbox.js';
 
 export const TASKS_DIR = fileURLToPath(new URL('../../tasks/', import.meta.url));
 
-async function fingerprint(dir) {
+export async function fingerprint(dir) {
   const hash = createHash('sha256');
   const entries = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((e) => e.isFile());
   const files = entries.map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/')).sort();
@@ -28,6 +28,7 @@ export async function loadTasks() {
         prompt: await readFile(path.join(dir, 'prompt.md'), 'utf8'),
         // Editing a task changes this, so old results are not mixed with new.
         version: await fingerprint(dir),
+        starter: await fingerprint(path.join(dir, 'starter')),
         check: (await import(pathToFileURL(path.join(dir, 'check.js')).href)).default,
       };
     }),

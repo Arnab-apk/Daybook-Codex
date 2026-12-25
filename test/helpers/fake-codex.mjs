@@ -1,6 +1,7 @@
 // Stands in for `codex app-server`. Sends the same messages as Codex 0.174, in
-// the same order. What it does depends on words in the prompt.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// the same order. What it does depends on words in the prompt. In a tryout it
+// behaves like 0.180, where a session can be limited to tools we bring.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -37,7 +38,29 @@ const say = (text) => {
   finish('completed');
 };
 
+/** A tryout: reads, then writes the solution when it has a skill. All through the tools it was given. */
+async function solve() {
+  const mode = process.env.FAKE_CODEX_MODE ?? '';
+  const use = async (tool, args, more = {}) => (await ask('item/tool/call', { callId: `c${asked}`, namespace: null, tool, arguments: args, ...more })) ?? {};
+  usage(1000);
+  if (mode === 'signed-out') return finish('failed', { message: 'unexpected status 401 Unauthorized', codexErrorInfo: 'unauthorized' });
+  if (mode === 'crash') process.exit(101);
+  if (mode === 'hang') return;
+  const seen = [await use('Glob', { pattern: '**/*' })];
+  if (mode === 'hungry') return usage(10_000_000);
+  if (mode === 'escape') seen.push(await use('Read', { path: '../../../../etc/passwd' }), await use('Write', { path: '../escaped.txt', content: 'x' }), await use('Bash', { command: 'id' }), await use('Read', { path: 'x' }, { namespace: 'other' }));
+  const from = process.env.FAKE_SOLUTION;
+  const skilled = /^# Skill:/.test(options.developerInstructions);
+  if (from && skilled) for (const e of readdirSync(from, { recursive: true, withFileTypes: true })) {
+    if (e.isFile()) await use('Write', { path: path.relative(from, path.join(e.parentPath, e.name)), content: readFileSync(path.join(e.parentPath, e.name), 'utf8') });
+  }
+  if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ seen })}\n`);
+  usage(skilled ? 900 : 500);
+  say('Made it.');
+}
+
 async function work(prompt) {
+  if (options.isolatedDynamicTools) return solve();
   memory.story += `\n${prompt.replace(/^Already done:.*$/m, '')}`;
   const { story } = memory;
   item({ type: 'userMessage', id: 'u' })();
@@ -83,7 +106,7 @@ const handle = {
   'turn/start': (p) => {
     turn = `turn-${Date.now()}`;
     const [{ text }] = p.input;
-    if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ codex: true, prompt: text, session: thread, options })}\n`);
+    if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ codex: true, args: process.argv.slice(2), prompt: text, session: thread, options })}\n`);
     setTimeout(() => {
       note('turn/started', { turn: { id: turn, items: [], status: 'inProgress' } });
       work(text);
@@ -100,7 +123,10 @@ function open(id, p) {
   options = p;
   thread = id;
   memory = existsSync(file(id)) ? JSON.parse(readFileSync(file(id), 'utf8')) : { tokens: 0, story: '' };
-  return { thread: { id }, model: p.model ?? 'gpt-9-sol' };
+  // An older Codex does not know the wish and says nothing about it.
+  const old = process.env.FAKE_CODEX_MODE === 'old';
+  if (p.isolatedDynamicTools && !old && (!p.baseInstructions || !p.developerInstructions || p.environments?.length !== 0 || !p.ephemeral)) throw new Error('explicit isolation requires more');
+  return { thread: { id }, model: p.model ?? 'gpt-9-sol', reasoningEffort: null, instructionSources: old ? ['/home/you/.codex/AGENTS.md'] : [], ...(p.isolatedDynamicTools && !old && { isolatedDynamicTools: true }) };
 }
 
 createInterface({ input: process.stdin }).on('line', (line) => {
