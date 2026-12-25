@@ -28,6 +28,12 @@ export function startClaude(args, { cwd, stdin = 'pipe' } = {}) {
   return spawn(file, safe, { cwd, shell, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true });
 }
 
+/** Turns what Claude Code prints on a bad start into something you can act on. */
+export function explain(text) {
+  const line = text.trim().split('\n').pop().slice(0, 300);
+  return /unknown option|unknown argument/i.test(text) ? 'Your Claude Code is too old for this. Update it with: claude update' : line;
+}
+
 export function tryoutArgs({ model, perRun, skillFile }) {
   const args = [
     '-p',
@@ -84,7 +90,7 @@ export function runClaude(prompt, { cwd, model, perRun, skillFile, timeout = 15 
       try {
         data = JSON.parse(out.trim().split('\n').pop());
       } catch {
-        if (!timedOut) return reject(new AgentError((err || out || 'Claude Code gave no answer').trim().split('\n').pop().slice(0, 300)));
+        if (!timedOut) return reject(new AgentError(explain(err || out || 'Claude Code gave no answer')));
       }
       // Hitting the cap or the clock is a result: the skill used too much.
       // A failed sign-in or a rate limit is not, and must not count against it.

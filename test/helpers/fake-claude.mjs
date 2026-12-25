@@ -17,6 +17,10 @@ if (mode === 'signed-out') {
   say({ is_error: true, result: 'Not signed in. Run /login', total_cost_usd: 0 });
   process.exit(1);
 }
+if (mode === 'old') {
+  console.error("error: unknown option '--restricted'");
+  process.exit(1);
+}
 if (mode === 'crash') {
   console.error('Segmentation fault');
   process.exit(139);

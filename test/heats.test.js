@@ -141,6 +141,8 @@ test('tells problems apart: signed out, crashed, over budget, too slow, not inst
   await assert.rejects(go(), (e) => e instanceof AgentError && /Not signed in/.test(e.message));
   process.env.FAKE_MODE = 'crash';
   await assert.rejects(go(), /Segmentation fault/);
+  process.env.FAKE_MODE = 'old';
+  await assert.rejects(go(), /too old for this\. Update it with: claude update/);
   process.env.FAKE_MODE = 'over-budget';
   assert.deepEqual((({ cost, note }) => ({ cost, note }))(await go()), { cost: 0.5, note: 'hit the cost cap' });
   process.env.FAKE_MODE = 'hang';

@@ -1,7 +1,7 @@
 // One turn of one crew member: starts Claude Code, follows its event stream
 // and says what it is doing, what it cost and whether it needs a person.
 import path from 'node:path';
-import { startClaude } from '../tryout/agent.js';
+import { explain, startClaude } from '../tryout/agent.js';
 
 export const PERMISSIONS = ['auto', 'acceptEdits', 'manual'];
 
@@ -138,7 +138,7 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
     child.on('close', () => {
       if (buffer.trim()) handle(buffer);
       if (signal?.aborted) return end({ kind: 'stopped', text: 'stopped by you' });
-      if (!result) return end({ kind: 'failed', text: short(err.trim().split('\n').pop() || 'Claude Code stopped without an answer', 300) });
+      if (!result) return end({ kind: 'failed', text: explain(err || 'Claude Code stopped without an answer') });
       if (result.subtype === 'error_max_budget_usd') return end({ kind: 'budget', text: 'reached its cost limit for one turn' });
       if (result.is_error) return end({ kind: 'failed', text: short(result.result ?? result.errors?.[0] ?? result.subtype, 300) });
       const outcome = readOutcome(result.result);
