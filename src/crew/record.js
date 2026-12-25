@@ -8,11 +8,14 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cacheDir } from '../skills.js';
 
-const fileFor = (dir) => {
+const fileFor = (dir, ending = 'json') => {
   const place = path.resolve(dir);
   const real = existsSync(place) ? realpathSync(place) : place;
-  return path.join(cacheDir(), 'crews', `${createHash('sha256').update(real).digest('hex').slice(0, 24)}.json`);
+  return path.join(cacheDir(), 'crews', `${createHash('sha256').update(real).digest('hex').slice(0, 24)}.${ending}`);
 };
+
+/** Where the history of a project's files is kept. */
+export const historyDir = (dir) => fileFor(dir, 'git');
 
 export async function readRecord(dir) {
   try {
@@ -36,8 +39,8 @@ export function updateRecord(dir, changes) {
   return job;
 }
 
-/** Files that make Claude Code run commands or start servers by itself. */
-const ACTIVE = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json'];
+/** Files that make Claude Code or Codex run commands or start servers by themselves. */
+const ACTIVE = ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json', '.codex/config.toml', '.codex/hooks.json', '.codex/rules'];
 export const activeFiles = (dir) => ACTIVE.filter((f) => existsSync(path.join(dir, f)));
 
 export const isTrusted = async (dir) => (await readRecord(dir)).trusted === true;

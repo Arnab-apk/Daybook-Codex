@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crewFiles, planCrew, writeCrew } from '../src/draft.js';
 import { Engine } from '../src/crew/engine.js';
-import { describeTool, readOutcome, ruleFor, turnArgs } from '../src/crew/run.js';
+import { describeTool, ruleFor, turnArgs } from '../src/harness/claude.js';
+import { readOutcome } from '../src/harness/words.js';
 import { buildSpec } from '../src/spec.js';
 
 const FAKE = fileURLToPath(new URL('./helpers/fake-crew-claude.mjs', import.meta.url));
@@ -19,7 +20,7 @@ async function crew(t, tasks, options = {}, env = {}) {
   const spec = buildSpec('food waste app for hostels');
   await writeCrew(dir, crewFiles(spec, planCrew(spec, []), []));
   if (tasks) await writeFile(path.join(dir, 'crew/tasks.md'), `${await readFile(path.join(dir, 'crew/tasks.md'), 'utf8')}${tasks}\n`);
-  const engine = await new Engine(dir, { budget: 20, perTurn: 1, ...options }).load();
+  const engine = await new Engine(dir, { budget: 20, perTurn: 1, look: async () => ({ installed: true, windows: [], models: [] }), ...options }).load();
   t.after(async () => {
     await engine.close();
     for (const [k, v] of Object.entries(before)) v === undefined ? delete process.env[k] : (process.env[k] = v);
@@ -207,7 +208,7 @@ test('files planted in a project cannot set a limit, an approval or a session', 
   assert.equal(engine.budget, 5);
   assert.equal(engine.spent, 0);
   assert.equal(engine.agent('backend').ask, null);
-  assert.ok(!turnArgs({ role: 'x', perRun: 1, session: '--dangerously-skip-permissions' }).includes('--dangerously-skip-permissions'));
+  assert.ok(!turnArgs({ role: 'x', perTurn: 1, session: '--dangerously-skip-permissions' }).includes('--dangerously-skip-permissions'));
 });
 
 test('edits to the task list by hand are picked up', async (t) => {
@@ -244,6 +245,6 @@ test('small readers', async () => {
   assert.equal(readOutcome('').kind, 'quiet');
   assert.equal(describeTool('Edit', { file_path: '/p/src/a.js' }, '/p').replaceAll('\\', '/'), 'edits src/a.js');
   assert.equal(describeTool('mcp__supabase__run_sql', {}), 'uses supabase run_sql');
-  assert.ok(!turnArgs({ role: 'x', perRun: 1 }).some((a) => /bypass|dangerously/.test(a)));
+  assert.ok(!turnArgs({ role: 'x', perTurn: 1 }).some((a) => /bypass|dangerously/.test(a)));
   await mkdir(tmpdir(), { recursive: true });
 });

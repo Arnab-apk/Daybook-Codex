@@ -1,21 +1,26 @@
-// Opens an agent's own Claude Code session, full screen, in this terminal.
+// Lends this terminal to Claude Code or Codex: to open an agent's own session,
+// or to sign in.
 import { spawn } from 'node:child_process';
-import { findClaude } from '../tryout/agent.js';
+import { HARNESSES } from '../harness/index.js';
 
 /** Resolves with an error message, or null when all went well. */
-export function startSession(dir, agent) {
-  const { file, before, shell } = findClaude();
-  const args = [...before, '--resume', agent.session, ...(agent.id === 'lead' ? [] : ['--agent', `crew-${agent.id}`])];
+function lend(harness, args, cwd) {
+  const { title, install, locate } = HARNESSES[harness];
+  const program = locate();
+  if (!program) return Promise.resolve(`${title} is not installed. ${install}`);
   return new Promise((resolve) => {
-    // Ctrl+C belongs to Claude Code while it is open, not to us.
+    // Ctrl+C belongs to the other program while it is open, not to us.
     const ignore = () => {};
     process.on('SIGINT', ignore);
-    const child = spawn(file, args, { cwd: dir, shell, stdio: 'inherit' });
+    const child = spawn(program.file, [...program.before, ...args], { cwd, shell: program.shell, stdio: 'inherit' });
     const end = (message) => {
       process.off('SIGINT', ignore);
       resolve(message);
     };
-    child.on('error', (error) => end(error.code === 'ENOENT' ? 'Claude Code is not installed.' : error.message));
+    child.on('error', (error) => end(error.code === 'ENOENT' ? `${title} is not installed.` : error.message));
     child.on('close', () => end(null));
   });
 }
+
+export const openSession = (dir, agent) => lend(agent.harness, HARNESSES[agent.harness].sessionArgs(agent), dir);
+export const signIn = (harness) => lend(harness, HARNESSES[harness].loginArgs);

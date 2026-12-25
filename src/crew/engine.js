@@ -6,12 +6,16 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseFrontmatter } from '../skills.js';
 import { ROLES } from '../draft.js';
+import { HARNESSES, installed, isHarness, runTurn } from '../harness/index.js';
+import { isSession } from '../harness/words.js';
 import { parseBoard, ready, setStatus } from './board.js';
-import { readRecord, updateRecord } from './record.js';
-import { isSession, runTurn } from './run.js';
+import { History } from './history.js';
+import { historyDir, readRecord, updateRecord } from './record.js';
 
 const FEED_LIMIT = 400;
+const CHANGES_LIMIT = 60;
 const PARALLEL = 3;
+const LOOK_AGAIN = 60_000;
 
 export const LEAD = 'lead';
 
@@ -25,6 +29,22 @@ ${wish ? `The user says the first version must do this:\n${wish}\n` : 'The user 
 
 End with one line: "DONE: " and a short summary of the plan, or "NEEDS YOU: " and one question if you truly cannot plan without the answer.`;
 
+/** 310k or 1.2M, because nobody reads seven digits. */
+export const count = (n) => (n < 1000 ? String(Math.round(n)) : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`);
+export const money = (n) => `$${n.toFixed(2)}`;
+/** Claude Code reports dollars and Codex reports tokens, so each has its own limit. */
+const METERS = {
+  usd: { show: money, unit: '', step: 1 },
+  tokens: { show: count, unit: ' tokens', step: 500_000 },
+};
+
+/** 16:20 for today, Mon 09:00 for later. */
+export function clockTime(ms) {
+  const at = new Date(ms);
+  const words = { hour: '2-digit', minute: '2-digit', hour12: false, ...(at.toDateString() === new Date().toDateString() ? {} : { weekday: 'short' }) };
+  return at.toLocaleString('en-GB', words).replace(',', '');
+}
+
 const taskPrompt = (task, tasks) => {
   const before = tasks.filter((t) => task.after.includes(t.id)).map((t) => `${t.id} (${t.title})`);
   return `Do task ${task.id} from crew/tasks.md: ${task.title}
@@ -32,17 +52,41 @@ ${before.length ? `\nAlready done: ${before.join(', ')}.` : ''}
 Do not change the marks in crew/tasks.md. End with your DONE or NEEDS YOU line.`;
 };
 
+/** The end of what an agent did, for whoever takes over. */
+const lastWords = (feed) => (Array.isArray(feed) ? feed : []).filter((f) => ['text', 'tool', 'ask'].includes(f.kind)).slice(-12).map((f) => `- ${f.text.replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
+
 export class Engine extends EventEmitter {
-  constructor(dir, { budget = 5, perTurn = 1, model, permission = 'auto', turn = runTurn } = {}) {
+  /**
+   * budget and tokenBudget are limits for the whole crew, perTurn and
+   * tokensPerTurn for one turn of one agent. harness and model are for agents
+   * that have none of their own yet.
+   */
+  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, permission = 'auto', turn = runTurn, look = (id) => HARNESSES[id].look(), history = true } = {}) {
     super();
-    Object.assign(this, { dir: path.resolve(dir), budget, perTurn, model, permission, turn });
+    Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, permission, turn, look });
+    this.meters = {
+      usd: { ...METERS.usd, spent: 0, limit: budget, perTurn },
+      tokens: { ...METERS.tokens, spent: 0, limit: tokenBudget, perTurn: tokensPerTurn },
+    };
+    this.history = history ? new History(this.dir, historyDir(this.dir)) : null;
     this.agents = [];
     this.tasks = [];
     this.problems = [];
-    this.spent = 0;
+    this.changes = [];
+    this.limits = {};
+    this.blocked = {};
     this.auto = false;
     this.notice = null;
     this.closed = false;
+  }
+
+  /** What Claude Code has spent, in dollars. */
+  get spent() {
+    return this.meters.usd.spent;
+  }
+
+  get budget() {
+    return this.meters.usd.limit;
   }
 
   get boardFile() {
@@ -67,19 +111,31 @@ export class Engine extends EventEmitter {
       }),
     );
     members.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
-    this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, session: null, sessionCost: 0, cost: 0, turns: 0, now: '', feed: [], ask: null, allow: [], startedAt: 0 }));
+    this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, harness: 'claude', model: null, usedModel: null, session: null, handover: '', sessionCost: 0, cost: 0, tokens: 0, turns: 0, now: '', feed: [], queue: [], files: new Set(), ask: null, allow: [], startedAt: 0 }));
 
     const { crew: saved } = await readRecord(this.dir);
-    this.spent = Math.max(0, Number(saved?.spent) || 0);
-    if (Number(saved?.budget) > 0) this.budget = saved.budget;
+    for (const [id, meter] of Object.entries(this.meters)) {
+      meter.spent = Math.max(0, Number(saved?.meters?.[id]?.spent ?? (id === 'usd' ? saved?.spent : 0)) || 0);
+      const limit = Number(saved?.meters?.[id]?.limit ?? (id === 'usd' ? saved?.budget : 0));
+      if (limit > 0) meter.limit = limit;
+    }
+    this.changes = Array.isArray(saved?.changes) ? saved.changes : [];
+    const usual = this.wanted ?? installed()[0] ?? 'claude';
     for (const agent of this.agents) {
       const old = saved?.agents?.[agent.id];
+      agent.harness = this.wanted ?? (isHarness(old?.harness) ? old.harness : usual);
+      agent.model = agent.harness === usual && this.model ? this.model : old?.harness === agent.harness ? (old.model ?? null) : null;
       if (!old) continue;
-      for (const key of ['sessionCost', 'cost', 'turns', 'task', 'ask']) if (old[key] !== undefined) agent[key] = old[key];
-      agent.session = isSession(old.session) ? old.session : null;
+      for (const key of ['cost', 'tokens', 'turns', 'task', 'ask']) if (old[key] !== undefined) agent[key] = old[key];
+      // A session only means something to the program that made it.
+      if ((old.harness ?? 'claude') === agent.harness) {
+        agent.session = isSession(old.session) ? old.session : null;
+        Object.assign(agent, { sessionCost: old.sessionCost ?? 0, usedModel: old.usedModel ?? null, handover: old.handover ?? '' });
+      } else agent.handover = lastWords(old.feed);
       agent.feed = Array.isArray(old.feed) ? old.feed : [];
       if (!agent.ask) continue;
       agent.status = 'waiting';
+      if (agent.ask.kind === 'limit' && agent.ask.until > Date.now()) this.blocked[agent.harness] = agent.ask.until;
       // An old request is not approved from memory. The agent asks again.
       if (agent.ask.kind === 'permission') agent.ask = { kind: 'stopped', text: `Last time it wanted your OK, and it will ask again: ${agent.ask.text}` };
     }
@@ -109,9 +165,19 @@ export class Engine extends EventEmitter {
     } catch {
       // Reported by readBoard.
     }
+    this.wake();
     if (time === this.boardTime) return;
     this.readBoard();
     this.changed();
+    this.advance();
+  }
+
+  /** With auto on, agents that ran out of usage carry on after the reset. */
+  wake() {
+    if (!this.auto || !Object.keys(this.blocked).length) return;
+    const free = Object.keys(this.blocked).filter((id) => !this.blockedUntil(id));
+    if (!free.length) return;
+    for (const a of this.agents) if (a.ask?.kind === 'limit' && free.includes(a.harness)) this.approve(a.id);
     this.advance();
   }
 
@@ -155,63 +221,179 @@ export class Engine extends EventEmitter {
     return this.agents.filter((a) => a.status === 'working');
   }
 
+  meterOf(agent) {
+    return this.meters[HARNESSES[agent.harness].meter];
+  }
+
+  /** The meters this crew uses, for showing them. */
+  get inUse() {
+    return Object.values(this.meters).filter((m) => m.spent > 0 || this.agents.some((a) => this.meterOf(a) === m));
+  }
+
   /** True when one more turn still fits, counting turns that are running now. */
-  fits() {
-    return this.spent + (this.working.length + 1) * this.perTurn <= this.budget + 1e-9;
+  fits(agent = this.agents[0]) {
+    const meter = this.meterOf(agent);
+    const busy = this.working.filter((a) => this.meterOf(a) === meter).length;
+    return meter.spent + (busy + 1) * meter.perTurn <= meter.limit + 1e-9;
+  }
+
+  overLimit(agent) {
+    const { show, unit, limit } = this.meterOf(agent);
+    return `could pass your ${show(limit)}${unit ? ' token' : ''} limit. Press + to raise it`;
+  }
+
+  /** When this harness can work again, or 0 when it can work now. */
+  blockedUntil(id) {
+    if (this.blocked[id] && this.blocked[id] <= Date.now()) delete this.blocked[id];
+    return this.blocked[id] ?? 0;
+  }
+
+  /** The other harness, when it is installed and not out of usage. */
+  spare(id) {
+    return installed().find((other) => other !== id && !this.blockedUntil(other)) ?? null;
+  }
+
+  /** Asks the harnesses for plan, limits and models. Free, and at most once a minute. */
+  async survey({ force = false, only } = {}) {
+    const ids = only ?? [...new Set(this.agents.map((a) => a.harness))];
+    await Promise.all(ids.map(async (id) => {
+      const old = this.limits[id];
+      if (old && !force && Date.now() - old.at < LOOK_AGAIN) return;
+      this.limits[id] = { windows: [], models: [], ...old, at: Date.now(), looking: true };
+      const found = await Promise.resolve(this.look(id)).catch(() => null);
+      this.limits[id].looking = false;
+      if (!found || this.closed) return this.changed();
+      // Keep the last numbers when it could not say this time.
+      this.limits[id] = { ...found, windows: found.windows.length ? found.windows : (old?.windows ?? []), at: Date.now() };
+      this.changed();
+    }));
   }
 
   async run(agent, prompt, { session = null } = {}) {
     if (this.closed) return false;
     if (agent.status === 'working') return this.say(`${agent.title} is busy. Wait, or stop it with s.`), false;
-    if (!this.fits()) return this.say(`This could pass your $${this.budget.toFixed(2)} limit. Press + to raise it.`), false;
+    if (!this.fits(agent)) return this.say(`This ${this.overLimit(agent)}.`), false;
     if (!session) Object.assign(agent, { sessionCost: 0, allow: [] });
     const stop = new AbortController();
-    Object.assign(agent, { status: 'working', ask: null, now: 'thinking', session, startedAt: Date.now(), stop });
+    Object.assign(agent, { status: 'working', ask: null, now: 'thinking', session, startedAt: Date.now(), stop, files: new Set() });
+    const span = { agent: agent.id, start: Date.now(), end: Infinity, files: agent.files };
+    this.spans = [...(this.spans ?? []).filter((s) => s.end === Infinity || Date.now() - s.end < 6 * 3600_000), span];
     this.changed();
+    const before = this.history ? await this.history.snapshot() : null;
     const outcome = await this.turn(prompt, {
+      harness: agent.harness,
       cwd: this.dir,
       role: agent.id === LEAD ? null : agent.id,
       session,
-      model: this.model,
+      model: agent.model,
       permission: this.permission,
-      perRun: this.perTurn,
+      perTurn: this.meterOf(agent).perTurn,
       allow: agent.allow,
       signal: stop.signal,
       onEvent: (e) => {
-        if (e.type === 'tool') agent.now = e.text;
-        this.log(agent, e.type, e.text);
+        if (e.type === 'model') agent.usedModel = e.text;
+        else {
+          if (e.type === 'tool') agent.now = e.text;
+          for (const file of e.files ?? []) agent.files.add(file);
+          this.log(agent, e.type, e.text);
+        }
         this.changed();
       },
     });
-    // A resumed session reports its whole cost each time, so count the difference.
-    const cost = Math.max(0, outcome.cost - agent.sessionCost);
-    agent.sessionCost = Math.max(agent.sessionCost, outcome.cost);
+    // A resumed Claude session reports its whole cost each time, so count the difference.
+    const cost = Math.max(0, (outcome.cost ?? 0) - agent.sessionCost);
+    agent.sessionCost = Math.max(agent.sessionCost, outcome.cost ?? 0);
     agent.cost += cost;
+    agent.tokens += outcome.tokens ?? 0;
     agent.turns++;
-    this.spent += cost;
+    this.meters.usd.spent += cost;
+    this.meters.tokens.spent += outcome.tokens ?? 0;
     agent.session = outcome.session ?? agent.session;
+    agent.usedModel = outcome.model ?? agent.usedModel;
+    if (agent.session) agent.handover = '';
+    if (outcome.limits?.windows.length) this.limits[agent.harness] = { models: [], ...this.limits[agent.harness], ...outcome.limits, plan: outcome.limits.plan ?? this.limits[agent.harness]?.plan ?? null };
+    await this.remember(agent, span, before);
     agent.stop = null;
     agent.now = '';
     this.readBoard(); // The agent may have changed the list, as the lead does.
-    this.settle(agent, outcome);
+    // Words you sent while it worked come before the task counts as done.
+    if (agent.queue.length && !this.closed && agent.session && ['done', 'quiet', 'question'].includes(outcome.kind)) {
+      agent.status = 'idle';
+      if (this.fits(agent)) return this.resume(agent, `${agent.queue.splice(0).join('\n\n')}\n\nEnd with your DONE or NEEDS YOU line.`);
+    }
+    await this.settle(agent, outcome);
     await this.save();
     this.changed();
+    if (!this.closed) this.survey();
     this.advance();
     return true;
   }
 
-  settle(agent, { kind, text, rules }) {
+  /** Writes down which files this turn changed. */
+  async remember(agent, span, before) {
+    const after = before && (await this.history.snapshot());
+    span.end = Date.now();
+    if (!after || after === before) return;
+    const others = this.spans.filter((s) => s !== span && s.agent !== agent.id && s.end > span.start);
+    const files = (await this.history.files(before, after).catch(() => [])).flatMap((f) => {
+      const mine = span.files.has(f.path);
+      const theirs = others.some((s) => s.files.has(f.path));
+      // Someone else working at the same time said this one is theirs.
+      if (theirs && !mine) return [];
+      return [{ ...f, ...((theirs || (others.length && !mine)) && { unsure: true }) }];
+    });
+    if (!files.length) return;
+    const task = this.tasks.find((t) => t.id === agent.task);
+    this.changes.push({ agent: agent.id, title: agent.title, task: agent.task, about: task?.title ?? 'Plan', from: before, to: after, files, at: Date.now() });
+    if (this.changes.length > CHANGES_LIMIT) this.changes.splice(0, this.changes.length - CHANGES_LIMIT);
+  }
+
+  /** After a sign-in: agents that were waiting for it carry on. */
+  signedIn(harness) {
+    this.survey({ force: true, only: [harness] });
+    for (const a of this.agents) if (a.ask?.kind === 'signin' && a.harness === harness) this.approve(a.id);
+  }
+
+  /** Takes one change back. All of it or nothing. */
+  async undo(change) {
+    if (this.working.length) return this.say('Wait until nobody is working, then undo.'), false;
+    if (change.undone) return this.say('That is already undone.'), false;
+    try {
+      await this.history.undo(change.from, change.to, change.files.map((f) => f.path));
+    } catch {
+      return this.say('Those files changed again after this. Undo the newer change first.'), false;
+    }
+    change.undone = true;
+    const agent = this.agent(change.agent);
+    if (agent) this.log(agent, 'you', `Took back: ${change.files.map((f) => f.path).join(', ')}`);
+    if (change.task && this.tasks.find((t) => t.id === change.task)?.status === 'done') this.mark(change.task, 'todo');
+    await this.save();
+    this.say(`Undone. ${change.task ? `${change.task} is back on the list.` : ''}`.trim());
+    return true;
+  }
+
+  async settle(agent, { kind, text, rules, until }) {
     if (kind === 'done') {
       this.log(agent, 'done', text);
       if (agent.task) this.mark(agent.task, 'done');
       Object.assign(agent, { status: 'idle', task: null, ask: null });
       return;
     }
-    this.log(agent, kind === 'failed' ? 'failed' : 'ask', text || kind);
+    if (kind === 'limit') {
+      if (!until) {
+        await this.survey({ force: true, only: [agent.harness] });
+        const full = this.limits[agent.harness]?.windows.filter((w) => w.used >= 100 && w.until > Date.now()) ?? [];
+        until = full.length ? Math.max(...full.map((w) => w.until)) : null;
+      }
+      // Without a time, look again in a while.
+      this.blocked[agent.harness] = until ?? Date.now() + 15 * 60_000;
+      text = `${HARNESSES[agent.harness].title} is out of usage. ${until ? `It resets at ${clockTime(until)}.` : 'It did not say when it resets.'}`;
+    }
+    this.log(agent, ['failed', 'signin'].includes(kind) ? 'failed' : 'ask', text || kind);
     this.askedAt = Date.now();
     agent.askedAt = this.askedAt;
     agent.status = 'waiting';
-    agent.ask = { kind, text, ...(rules && { rules }) };
+    agent.ask = { kind, text, ...(rules && { rules }), ...(kind === 'limit' && { until: this.blocked[agent.harness] }) };
     if (agent.task) this.mark(agent.task, 'stuck');
   }
 
@@ -226,27 +408,35 @@ export class Engine extends EventEmitter {
     if (agent.status !== 'idle') return this.say(agent.status === 'waiting' ? `${agent.title} is waiting for you first.` : `${agent.title} is busy.`), false;
     const waiting = task.after.filter((d) => this.tasks.find((t) => t.id === d)?.status !== 'done');
     if (waiting.length) return this.say(`${id} waits for ${waiting.join(', ')}.`), false;
-    if (!this.fits()) return this.run(agent, ''); // Explains the limit.
+    if (!this.fits(agent)) return this.run(agent, ''); // Explains the limit.
     agent.task = id;
     this.log(agent, 'task', `${id} ${task.title}`);
     this.mark(id, 'doing');
+    agent.handover = '';
     return this.run(agent, taskPrompt(task, this.tasks));
   }
 
   /** With auto on, keeps every free agent busy with work that is ready. */
   advance() {
     if (!this.auto || this.closed) return;
+    let out = null;
     for (const task of ready(this.tasks)) {
       if (this.working.length >= PARALLEL) return;
       const agent = this.agent(task.owner);
       if (agent?.status !== 'idle' || agent.task) continue;
-      if (!this.fits()) {
+      if (this.blockedUntil(agent.harness)) {
+        out = agent;
+        continue;
+      }
+      if (!this.fits(agent)) {
         this.auto = false;
-        return this.say(`Paused: the next task could pass your $${this.budget.toFixed(2)} limit. Press + to raise it, then a.`);
+        return this.say(`Paused: the next task ${this.overLimit(agent)}, then a.`);
       }
       this.start(task.id);
     }
     if (this.working.length) return;
+    // Stays on, so it carries on by itself after the reset.
+    if (out) return this.say(`${HARNESSES[out.harness].title} is out of usage until ${clockTime(this.blockedUntil(out.harness))}. ${this.spare(out.harness) ? `Press x on ${out.title} to use ${HARNESSES[this.spare(out.harness)].title}.` : 'The crew carries on then.'}`);
     const left = this.tasks.filter((t) => t.status !== 'done').length;
     if (this.tasks.length && !left) {
       this.auto = false;
@@ -276,18 +466,51 @@ export class Engine extends EventEmitter {
     return this.run(lead, planPrompt(wish.trim()));
   }
 
-  /** Sends words to an agent, in the session it already has. */
+  /** Sends words to an agent. A busy one reads them when it finishes its step. */
   message(id, text) {
     const agent = this.agent(id);
     if (!text.trim()) return false;
-    if (agent.status === 'working') return this.say(`${agent.title} is busy. Stop it with s to say something now.`), false;
     this.log(agent, 'you', text);
-    return this.resume(agent, text);
+    if (agent.status === 'working') {
+      agent.queue.push(text);
+      this.say(`${agent.title} reads this as soon as it finishes what it is doing.`);
+      return true;
+    }
+    return this.resume(agent, agent.session ? text : this.again(agent, text));
   }
 
   resume(agent, prompt) {
-    if (agent.task && this.fits()) this.mark(agent.task, 'doing');
+    if (agent.task && this.fits(agent)) this.mark(agent.task, 'doing');
     return this.run(agent, prompt, { session: agent.session });
+  }
+
+  /** For an agent that lost its session: what it needs to carry on. */
+  again(agent, words = '') {
+    const task = this.tasks.find((t) => t.id === agent.task);
+    if (!task) return words || planPrompt('');
+    const past = agent.handover ? `\n\nAnother agent began this and stopped half way. Look at what is there before you change anything, and carry on from it. The last things it did:\n${agent.handover}` : '';
+    return `${taskPrompt(task, this.tasks)}${past}${words ? `\n\nThe user says: ${words}` : ''}`;
+  }
+
+  /** Chooses who runs an agent. A new harness starts a new session and gets a handover. */
+  assign(id, { harness, model = null }) {
+    const agent = this.agent(id);
+    if (agent.status === 'working') return this.say(`${agent.title} is busy. Press s to stop it first.`), false;
+    const moved = harness !== agent.harness;
+    if (!moved && model === agent.model) return true;
+    if (moved && agent.session) agent.handover = lastWords(agent.feed);
+    Object.assign(agent, { harness, model, usedModel: null }, moved && { session: null, sessionCost: 0, allow: [] });
+    const { title } = HARNESSES[harness];
+    if (moved) this.log(agent, 'you', `Runs on ${title} from now on.`);
+    this.survey();
+    this.save();
+    if (moved && ['limit', 'signin'].includes(agent.ask?.kind)) {
+      this.approve(id);
+      return true;
+    }
+    if (moved && agent.ask) agent.ask = { kind: 'stopped', text: `It runs on ${title} now. Before that it said: ${agent.ask.text}` };
+    this.changed();
+    return true;
   }
 
   /** The user says yes to whatever the agent is waiting for. */
@@ -298,7 +521,7 @@ export class Engine extends EventEmitter {
     switch (ask.kind) {
       case 'permission': {
         if (!ask.rules?.length || ask.rules.some((r) => !r)) return this.say('This one is too broad to allow from here. Press o to open the session and answer there.'), false;
-        if (!this.fits()) return this.run(agent, '');
+        if (!this.fits(agent)) return this.run(agent, '');
         agent.allow = [...new Set([...agent.allow, ...ask.rules])];
         this.log(agent, 'you', `Allowed: ${ask.text}`);
         return this.resume(agent, `The user allowed this: ${ask.text}. Carry on, and end with your DONE or NEEDS YOU line.`);
@@ -316,10 +539,7 @@ export class Engine extends EventEmitter {
       default:
         this.log(agent, 'you', 'Carry on.');
         // Without a session there is nothing to continue, so begin again.
-        if (!agent.session) {
-          const task = this.tasks.find((t) => t.id === agent.task);
-          return this.run(agent, task ? taskPrompt(task, this.tasks) : planPrompt(''));
-        }
+        if (!agent.session) return this.resume(agent, this.again(agent));
         return this.resume(agent, 'Carry on from where you stopped, and end with your DONE or NEEDS YOU line.');
     }
   }
@@ -334,7 +554,7 @@ export class Engine extends EventEmitter {
     }
     this.log(agent, 'you', 'Dropped this task.');
     if (agent.task) this.mark(agent.task, 'todo');
-    Object.assign(agent, { status: 'idle', task: null, ask: null, session: null });
+    Object.assign(agent, { status: 'idle', task: null, ask: null, session: null, handover: '' });
     await this.save();
     this.changed();
     return true;
@@ -350,15 +570,18 @@ export class Engine extends EventEmitter {
     this.changed();
   }
 
-  changeBudget(by) {
-    this.budget = Math.max(this.perTurn, Math.round((this.budget + by) * 100) / 100);
+  /** Raises or lowers the limit that counts for this agent, in steps. */
+  changeBudget(steps, agent = this.agents[0]) {
+    const meter = this.meterOf(agent);
+    meter.limit = Math.max(meter.perTurn, Math.round((meter.limit + steps * meter.step) * 100) / 100);
     this.save();
     this.changed();
   }
 
   save() {
-    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { session: a.session, sessionCost: a.sessionCost, cost: a.cost, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
-    return updateRecord(this.dir, { crew: { spent: this.spent, budget: this.budget, agents } }).catch(() => {});
+    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
+    const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
+    return updateRecord(this.dir, { crew: { meters, agents, changes: this.changes } }).catch(() => {});
   }
 
   /** Stops everyone and waits, so nothing keeps spending after the app closes. */

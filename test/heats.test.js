@@ -5,7 +5,8 @@ import { readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentError, findClaude, runClaude, tryoutArgs } from '../src/tryout/agent.js';
+import { locate } from '../src/harness/claude.js';
+import { AgentError, runClaude, tryoutArgs } from '../src/tryout/agent.js';
 import { PLAIN, planHeats, runHeats } from '../src/tryout/heats.js';
 import { copyInto, loadTasks } from '../src/tryout/tasks.js';
 import { fakeGitHub } from './helpers/fake-github.js';
@@ -164,5 +165,5 @@ test('the agent gets no shell and no web access', () => {
   const args = tryoutArgs({ perRun: 0.5 });
   const tools = args[args.indexOf('--tools') + 1].split(',');
   assert.ok(!tools.some((x) => /Bash|Web|Agent|PowerShell/.test(x)));
-  assert.equal(findClaude({ CREWDRAFT_AGENT: 'x.mjs' }).before[0], 'x.mjs');
+  assert.equal(locate({ CREWDRAFT_AGENT: 'x.mjs' }).before[0], 'x.mjs');
 });
