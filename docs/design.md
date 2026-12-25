@@ -65,9 +65,10 @@ not make the team.** Every preloaded skill costs context on every run.
 - `--restricted` keeps personal settings, plugins and hooks out of both sides.
 - Scores are the share of hidden checks passed, not pass or fail. Strong
   models pass most simple tasks, so pass or fail hides small differences.
-- A permutation test compares the runs. With 5 runs a side, a skill that changes
-  nothing is drafted by luck about 8% of the time, and a true 30-point gain is
-  found about 92% of the time (measured on 2,000 made-up tryouts).
+- A permutation test compares the runs. Price breaks a tie only when both
+  sides have matching sets of measured scores, including repeated values and
+  the same number of runs, on every task. This describes the sample only.
+  An inconclusive quality result alone cannot earn a cheaper skill a place.
 - One job is finished before the next starts, so a small budget still gives a
   few clear answers. Within a job the sides take turns.
 

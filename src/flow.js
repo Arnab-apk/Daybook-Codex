@@ -50,7 +50,7 @@ export function describePick(pick) {
   if (pick.verdict === 'benched') return 'no clear difference from plain Claude';
   const cost = pick.costGap === null ? '' : `, ${GAP(pick.costGap)} ${pick.costGap < 0 ? 'cheaper' : 'more expensive'}`;
   if (pick.scoreGap === null) return pick.verdict;
-  if (Math.abs(pick.scoreGap) < 0.03) return `same results${cost}`;
+  if (pick.scoreGap === 0) return `same average score${cost}`;
   return `passed ${GAP(pick.scoreGap)} ${pick.scoreGap > 0 ? 'more' : 'fewer'} checks${cost}`;
 }
 
