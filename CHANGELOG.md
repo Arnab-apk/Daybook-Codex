@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 (not published yet)
+
+- Codex: run the whole crew or single agents on it, with its own sandbox and approvals
+- Choose the harness and the model for each agent. A new one gets a handover
+- What is left of the 5-hour and weekly limits, on screen
+- At a limit: switch to the other harness, or carry on after the reset
+- Connect your accounts from inside the app
+- See what an agent changed, and undo it
+- Send a message while an agent works
+- A sound and the window title when someone needs you
+- A calmer control room, with mouse support
+
 ## 0.1.0 (not published yet)
 
 First version.

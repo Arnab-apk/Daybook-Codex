@@ -1,11 +1,12 @@
 # CrewDraft design
 
-Status: first version (Levels 1 to 3).
+Status: second version (Levels 1 to 3, Claude Code and Codex).
 
 ## What it is
 
 `npx crewdraft "your idea"` finds agent skills that fit the idea, makes them
-compete on small tasks, and sets up a Claude Code crew from the winners.
+compete on small tasks, and sets up a crew from the winners. Claude Code or
+Codex runs each agent.
 
 First users: hackathon builders. They start from an idea, not a repo, and have
 no time to compare hundreds of skills.
@@ -31,7 +32,7 @@ not make the team.** Every preloaded skill costs context on every run.
 
 - Building the app end to end without you. You start the crew and approve what it does.
 - A public leaderboard.
-- Agents other than Claude Code.
+- Harnesses other than Claude Code and Codex.
 
 ## What would make it a failure
 
@@ -92,14 +93,40 @@ not make the team.** Every preloaded skill costs context on every run.
 - `y` allows exactly the text on the screen. Commands that do not fit, or whose
   rule could match more than what is shown, must be answered in the session.
 
+### Harnesses
+
+A harness is a tool that runs an agent. Each one is a file in `src/harness`
+that exports the same few things: `locate`, `runTurn`, `look`, `sessionArgs`,
+`loginArgs` and what it counts in. The engine does not know which one it talks to.
+
+- **Claude Code** runs as `claude -p` with an event stream, one process per turn.
+- **Codex** runs as `codex app-server`, the way its editor extension does.
+  `codex exec` is simpler, but it cannot ask before a risky step.
+- **One turn, one process.** When an agent needs a yes, its turn ends. Your yes
+  starts the next turn, and only the exact same action gets through.
+- **Skills** stay in `.claude/skills`. Claude Code loads them itself. Codex is
+  told to read the same files, so there is one copy to check.
+- **Limits** come from each tool's own usage request, which sends no prompt. If
+  it does not answer, the screen says so and shows no number.
+- **Moving an agent** starts a new session. It gets its task again, plus the
+  last steps of the agent before it.
+
+### Undo
+
+Before and after every turn, a git folder in the cache takes a picture of the
+project. A change is the difference between the two. When agents work at the
+same time, a file belongs to the one that said it edited it. A file nobody
+mentioned, such as one written by a command, is shown with "maybe someone else".
+
 ### Budget
 
 Each run has its own cap, and a new run starts only if its full cap still fits
 in the total. Claude Code can pass a cap slightly, so the total is close rather
-than exact.
+than exact. Codex reports tokens and no price, so it has its own limit in tokens.
+Guessing a price would only look exact.
 
 ## Later
 
 - Level 4: the crew builds the app inside a cost cap and shows proof it runs.
 - Level 5: public leaderboard from shared results.
-- Level 6: Codex, Cursor and community crews.
+- Level 6: tryouts on Codex, and community crews.

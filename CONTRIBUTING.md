@@ -7,7 +7,7 @@ npm test              # no install step, there are no dependencies
 node bin/crewdraft.js
 ```
 
-Tests use a pretend `claude`, so they cost nothing.
+Tests use a pretend `claude` and a pretend `codex`, so they cost nothing.
 
 ## Add a skill
 

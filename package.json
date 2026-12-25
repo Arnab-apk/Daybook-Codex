@@ -1,7 +1,7 @@
 {
   "name": "crewdraft",
-  "version": "0.1.0",
-  "description": "Skills try out. The best ones make your AI crew. Turn an idea into a tested Claude Code team.",
+  "version": "0.2.0",
+  "description": "Skills try out. The best ones make your AI crew. Turn an idea into a tested team of Claude Code and Codex agents.",
   "type": "module",
   "bin": { "crewdraft": "bin/crewdraft.js" },
   "files": ["bin", "src", "catalog/catalog.json", "tasks"],
@@ -11,7 +11,7 @@
     "check:tasks": "node scripts/check-tasks.js",
     "catalog": "node scripts/build-catalog.js"
   },
-  "keywords": ["claude-code", "agent-skills", "subagents", "ai-agents", "benchmark", "hackathon", "cli"],
+  "keywords": ["claude-code", "codex", "multi-agent", "tui", "agent-skills", "subagents", "ai-agents", "benchmark", "hackathon", "cli"],
   "author": "Debaditya Majumder (https://github.com/devspideyy)",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/Arnab-apk/Daybook-Codex.git" },
