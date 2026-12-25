@@ -12,7 +12,7 @@
     "catalog": "node scripts/build-catalog.js"
   },
   "keywords": ["claude-code", "codex", "opencode", "agent-skills", "skill-evaluation", "benchmark", "coding-agents", "multi-agent", "token-usage", "prompt-caching", "cli", "tui"],
-  "author": "Debaditya Majumder (https://github.com/devspideyy)",
+  "author": "Arnab Mandal (https://github.com/Arnab-apk)",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/Arnab-apk/crewdraft.git" },
   "bugs": "https://github.com/Arnab-apk/crewdraft/issues",
