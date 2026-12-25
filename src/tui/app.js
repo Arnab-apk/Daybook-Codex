@@ -61,6 +61,7 @@ export class App {
   }
 
   frame() {
+    clearTimeout(this.timer); // Never two loops at once, whoever called this.
     this.timer = null;
     this.soon = false;
     if (!this.view || !this.term.active) return;

@@ -110,10 +110,21 @@ export class Canvas {
     y |= 0;
     if (x < 0 || y < 0 || x >= this.width || y >= this.height) return;
     const i = y * this.width + x;
+    this.tidy(i, x, ch);
     this.ch[i] = ch;
     this.fg[i] = fg;
     if (bg !== DEFAULT) this.bg[i] = bg;
     this.at[i] = at;
+  }
+
+  /** Painting over half of a wide character removes all of it, or the row would shift. */
+  tidy(i, x, ch) {
+    if (this.ch[i] === '' && ch !== '') {
+      let from = i;
+      while (from > i - x && this.ch[from] === '') from--;
+      for (let k = from; k < i; k++) this.ch[k] = ' ';
+    }
+    for (let k = i + 1; k < i - x + this.width && this.ch[k] === ''; k++) this.ch[k] = ' ';
   }
 
   /** style: { fg, bg, bold, dim, underline } where fg can be a function of the position. */
@@ -145,6 +156,7 @@ export class Canvas {
     for (let row = Math.max(0, y); row < Math.min(this.height, y + h); row++) {
       for (let col = Math.max(0, x); col < Math.min(this.width, x + w); col++) {
         const i = row * this.width + col;
+        this.tidy(i, col, ch);
         this.ch[i] = ch;
         this.fg[i] = DEFAULT;
         this.bg[i] = bg;

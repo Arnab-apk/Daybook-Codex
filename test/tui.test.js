@@ -42,6 +42,19 @@ test('text from agents cannot send terminal codes', () => {
   assert.ok(!/[\u001b\u0007\u202e\u009b]/.test(canvas.toString()));
 });
 
+test('painting over half of a wide character removes all of it', () => {
+  for (const [x, want] of [[0, 'x b'], [1, ' xb']]) {
+    const canvas = new Canvas(4, 1);
+    canvas.text(0, 0, '日b');
+    canvas.text(x, 0, 'x');
+    assert.equal(canvas.toString(), want);
+  }
+  const canvas = new Canvas(5, 1);
+  canvas.text(0, 0, '日本');
+  canvas.text(1, 0, '語');
+  assert.equal(canvas.toString(), ' 語');
+});
+
 test('painting outside the screen is ignored', () => {
   const canvas = new Canvas(5, 2);
   canvas.text(3, 0, 'hello');
