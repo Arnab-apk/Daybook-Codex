@@ -310,6 +310,46 @@ test('nothing in a project or a crew card can add a check', async (t) => {
   assert.ok(!existsSync(path.join(dir, 'owned')));
 });
 
+test('opening again with the same --check does not accept a changed script', async (t) => {
+  const pkg = (test) => JSON.stringify({ scripts: { test } });
+  const { again, put } = await checked(t, {}, { checks: ['npm test'], files: { 'package.json': pkg(RUN) } });
+  await put('package.json', pkg('node other.cjs'));
+  const next = await again({ checks: ['npm test', 'node new.cjs'] });
+  assert.deepEqual(next.checks, [{ command: 'npm test', means: `test: ${RUN}` }, { command: 'node new.cjs', means: null }]);
+  await next.start('T1');
+  assert.equal(next.agent('backend').ask.kind, 'newcheck');
+});
+
+test('words sent while the checks run are read before the task counts as done', async (t) => {
+  for (const isolate of [false, true]) {
+    const c = await scriptedCrew(t, TASKS, { backend: async ({ prompt, write }) => /make it blue/.test(prompt) && write('blue.txt', 'x') }, {
+      isolate, checks: ['x'],
+      check: async (command) => {
+        if (c.turns.length === 1) c.engine.message('backend', 'make it blue');
+        return { command, ok: true, code: 0, ms: 1, out: '' };
+      },
+    });
+    await c.engine.start('T1');
+    assert.equal(c.turns.length, 2);
+    assert.equal(c.turns[1].cwd, c.turns[0].cwd, 'in the same folder');
+    assert.equal(c.engine.agent('backend').queue.length, 0);
+    assert.equal(c.status('T1'), 'done');
+    assert.equal(await c.read('blue.txt'), 'x');
+  }
+});
+
+test('words sent while the checks fail go along with the repair', async (t) => {
+  const c = await scriptedCrew(t, TASKS, {}, { checks: ['x'], check: async (command) => {
+    if (c.turns.length === 1) c.engine.message('backend', 'and use a table');
+    return { command, ok: c.turns.length > 1, code: 1, ms: 1, out: 'bad' };
+  } });
+  await c.engine.start('T1');
+  assert.equal(c.turns.length, 1);
+  await c.engine.approve('backend');
+  assert.match(c.turns[1].prompt, /did not pass[\s\S]*and use a table/);
+  assert.equal(c.engine.agent('backend').queue.length, 0);
+});
+
 test('undoing a checked task takes its proof back too', async (t) => {
   const { engine, status } = await checked(t, { backend: async ({ write }) => write('ok.txt', 'yes') });
   await engine.start('T1');

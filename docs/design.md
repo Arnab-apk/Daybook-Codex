@@ -153,7 +153,12 @@ work, and an agent could move your branches from there.
 - **Nothing is lost quietly.** The copy is written down before the first turn. It
   is removed only after its work is in the project or in the list of changes.
 - **The copy's `.git` file is never followed.** We name both folders on every
-  command, because an agent could have replaced it.
+  command, because an agent could have replaced it. We also keep our own index,
+  so `git add -f`, `git rm --cached` or `--assume-unchanged` in the copy cannot
+  bring in ignored files or hide a change.
+- **Repositories inside.** Git skips the files of a repository inside another one.
+  When an agent clones or starts one in its copy, we move that inner `.git` away,
+  so the files do arrive. When the project already has one, there is no copy.
 - `crew/decisions.md` keeps the lines of both sides, since every agent adds to it.
 - The lead plans in the project, because the task list is shared. A session belongs
   to its folder, so it ends when the copy goes. The next one gets notes.

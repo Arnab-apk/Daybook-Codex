@@ -6,13 +6,14 @@
 // copy was made, how it is now, and the copy. What you changed since is kept.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cacheDir } from '../skills.js';
 import { JUNK } from './history.js';
 
 const NONE = '000000';
+const REPO = '160000'; // How git notes a repository inside another one.
 const isFile = (mode) => mode === '100644' || mode === '100755';
 // Everyone adds lines to this one, so both sides are kept.
 const SHARED_NOTES = 'crew/decisions.md';
@@ -43,10 +44,13 @@ export class Copies {
     return tree;
   }
 
-  /** A new copy, as { dir, git, base }. base is the picture it was made from. */
+  /** A new copy, as { dir, git, index, base }. base is the picture it was made from. */
   async create(name) {
     const { history } = this;
     const base = await this.now();
+    // Git only notes that it is there. The agent would find an empty folder.
+    const inner = (await history.git(['ls-tree', '-r', '-z', base])).split('\0').find((l) => l.startsWith(REPO));
+    if (inner) throw new Error(`${inner.split('\t')[1]} has a git repository of its own, and those files cannot be copied. Press i to work without copies.`);
     const dir = path.join(this.root, `${String(name).replace(/[^\w-]/g, '')}-${randomBytes(3).toString('hex')}`);
     await mkdir(this.root, { recursive: true });
     const git = await history.queue(async () => {
@@ -58,13 +62,38 @@ export class Copies {
       const from = path.join(history.dir, extra);
       if (existsSync(from)) await cp(from, path.join(dir, extra), { recursive: true, force: false, verbatimSymlinks: true });
     }
-    const copy = { dir, git, base };
+    // A list of files of our own, so that nothing the agent does with git counts.
+    const copy = { dir, git, index: path.join(history.place, `copy-${path.basename(dir)}`), base };
+    await copyFile(path.join(git, 'index'), copy.index);
     return { ...copy, extras: await this.ignored(copy) };
+  }
+
+  /**
+   * An agent may have cloned or started a repository in the copy. Git would skip
+   * all files in there, so that inner history is moved out of the way first.
+   */
+  async open(copy) {
+    const found = [];
+    const walk = async (dir) => {
+      for (const e of await readdir(path.join(copy.dir, dir), { withFileTypes: true })) {
+        const file = path.join(dir, e.name);
+        if (e.name === '.git') {
+          if (dir) found.push(file);
+        } else if (e.isDirectory() && !JUNK.includes(`${e.name}/`)) await walk(file);
+      }
+    };
+    await walk('');
+    if (!found.length) return;
+    const aside = `${copy.dir}.aside`;
+    await mkdir(aside, { recursive: true });
+    for (const file of found) await rename(path.join(copy.dir, file), path.join(aside, randomBytes(4).toString('hex')));
+    copy.opened = [...(copy.opened ?? []), ...found.map((f) => path.dirname(f).replaceAll('\\', '/'))];
   }
 
   /** How the copy looks now. */
   async snapshot(copy) {
     if (!existsSync(copy.dir)) throw new Error('Its copy of the project is gone.');
+    await this.open(copy);
     await this.history.git(['add', '--all', '.'], { at: copy });
     return (await this.history.git(['write-tree'], { at: copy })).trim();
   }
@@ -221,6 +250,8 @@ export class Copies {
     if (path.dirname(path.resolve(copy.dir)) !== path.resolve(this.root)) return true;
     try {
       await rm(copy.dir, { recursive: true, force: true, maxRetries: 3 });
+      await rm(`${copy.dir}.aside`, { recursive: true, force: true, maxRetries: 3 });
+      await rm(path.join(this.history.place, `copy-${path.basename(copy.dir)}`), { force: true });
     } catch {
       return false;
     }

@@ -20,6 +20,7 @@ import { practiceTurn, runTour, Welcome } from '../src/tui/tour.js';
 import { Trust } from '../src/tui/trust.js';
 import { Accounts } from '../src/tui/accounts.js';
 import { Changes } from '../src/tui/changes.js';
+import { Checks } from '../src/tui/checks.js';
 import { Help } from '../src/tui/help.js';
 import { Runner } from '../src/tui/runner.js';
 import { fakeTerminal, openApp } from './helpers/screen.js';
@@ -565,7 +566,7 @@ test('calm mode draws nothing while nothing happens', async (t) => {
 test('random keys at random sizes never break a screen', async (t) => {
   let seed = Number(process.env.SEED) || 20261225;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  const keys = ['\r', '\t', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', ' ', 'a', 'm', 'y', 'n', 'p', 's', 'd', 'k', 'x', 'r', '1', '2', '3', '5', '9', '+', '-', '?', '\x7f', '\x1b[5~', '\x1b[6~', '日', '👩‍💻', '\x06', '\x17', '\x1b[200~paste\r\n\x1b[201~', 'v', 'c', 'u', 'A', '\x1b', '\x1b[<64;9;9M', '\x1b[<65;9;9M', 'click', 'click', 'click'];
+  const keys = ['\r', '\t', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', ' ', 'a', 'm', 'y', 'n', 'p', 's', 'd', 'k', 'x', 'r', '1', '2', '3', '5', '9', '+', '-', '?', '\x7f', '\x1b[5~', '\x1b[6~', '日', '👩‍💻', '\x06', '\x17', '\x1b[200~paste\r\n\x1b[201~', 'v', 'c', 'u', 'A', 'i', 'w', '\x1b', '\x1b[<64;9;9M', '\x1b[<65;9;9M', 'click', 'click', 'click'];
   const engine = await practice(t);
   await writeFile(engine.boardFile, `${await readFile(engine.boardFile, 'utf8')}${Array.from({ length: 30 }, (_, i) => `- [ ] T${i + 1} @${['backend', 'frontend', 'nobody', 'tester'][i % 4]} ${'long 日本語 title '.repeat(i % 5)}x${i ? ` (after T${i})` : ''}`).join('\n')}\n`);
   engine.readBoard();
@@ -582,6 +583,7 @@ test('random keys at random sizes never break a screen', async (t) => {
     () => new Room(engine, { name: '日本 '.repeat(30) }),
     () => new Runner(engine, engine.agents[random(engine.agents.length)]),
     () => new Changes(engine),
+    () => new Checks(engine),
     () => new Help(),
     () => new Accounts({ look: async (id) => ({ ...PLANS[id], signedIn: [true, false, null][random(3)], installed: random(4) > 0 }), connect: async () => 'no '.repeat(90), install: async () => 'no '.repeat(90), addGit: async () => 'no '.repeat(90), git: () => random(2) > 0 }),
   ];

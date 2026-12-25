@@ -71,7 +71,7 @@ const FINISHED = ['clash', 'handin', 'check', 'newcheck', 'unchecked'];
 /** More than this many tries without you would only spend. */
 export const MOST_REPAIRS = 3;
 
-const COPY_NOTE = `You work in a copy of the project that nobody else touches. Stay in this folder. When you are done, CrewDraft brings your changes into the real project. Packages may be missing here, so install them if you need them. Files that git ignores are not brought over. Do not make commits.
+const COPY_NOTE = `You work in a copy of the project that nobody else touches. Stay in this folder. When you are done, CrewDraft brings your changes into the real project. Packages may be missing here, so install them if you need them. Files that git ignores, such as .env, are not here and are not brought over. Do not make commits.
 
 `;
 
@@ -160,7 +160,9 @@ export class Engine extends EventEmitter {
     this.isolate ??= saved?.isolate === true;
     this.repairs = Math.max(0, Math.min(MOST_REPAIRS, Math.trunc(Number(this.repairs ?? saved?.repairs)) || 0));
     // From you or from the cache. Never from the project or its crew card.
-    this.checks = this.wantedChecks ? [...new Set(this.wantedChecks)].map((command) => ({ command, means: meaning(this.dir, command) })) : Array.isArray(saved?.checks) ? saved.checks : [];
+    const known = Array.isArray(saved?.checks) ? saved.checks : [];
+    // One you chose before keeps what you saw then, or an agent could change it in between.
+    this.checks = this.wantedChecks ? [...new Set(this.wantedChecks)].map((command) => known.find((c) => c.command === command) ?? { command, means: meaning(this.dir, command) }) : known;
     this.proof = saved?.proof && typeof saved.proof === 'object' ? saved.proof : {};
     const usual = this.wanted ?? installed()[0] ?? 'claude';
     for (const agent of this.agents) {
@@ -191,6 +193,8 @@ export class Engine extends EventEmitter {
     // Left over from a run that was closed half way.
     for (const t of this.tasks) if (t.status === 'doing' && !this.agents.some((a) => a.task === t.id)) this.mark(t.id, 'todo');
     for (const copy of Array.isArray(saved?.litter) ? saved.litter : []) this.tidy(copy);
+    // Written down now, so a crash in the first turn cannot make us forget what you saw.
+    if (this.wantedChecks) await this.save();
     return this;
   }
 
@@ -419,9 +423,9 @@ export class Engine extends EventEmitter {
 
   /** What follows an answer: a repair you allowed before, and tasks that are ready. */
   async next() {
-    const jobs = this.after?.splice(0) ?? [];
+    const jobs = this.closed ? [] : (this.after?.splice(0) ?? []).map((job) => job());
     this.advance();
-    if (!this.closed) await Promise.all(jobs.map((job) => job()));
+    await Promise.all(jobs);
   }
 
   /** The folder an agent works in. */
@@ -535,6 +539,12 @@ export class Engine extends EventEmitter {
     const shared = !agent.copy && this.working.some((a) => a !== agent && !a.copy && a.id !== LEAD);
     this.proof[id] = { ok, at: Date.now(), results: results.map(({ command, ok: passed, code, ms, why }) => ({ command, ok: passed, code, ms, ...(why && { why }) })), ...(shared && { shared }) };
     for (const result of results) this.log(agent, result.ok ? 'passed' : 'failed', describeCheck(result));
+    if (ok && agent.queue.length && !this.closed) {
+      // You said something in the meantime. It hears that before this is done.
+      await this.settle(agent, { kind: 'stopped', text: 'It passed its checks. You said something while they ran, and it reads that now.' });
+      this.after = [...(this.after ?? []), () => agent.ask?.kind === 'stopped' && this.resume(agent, agent.session ? 'Your work passed the checks. End with your DONE or NEEDS YOU line.' : this.again(agent))];
+      return false;
+    }
     if (ok) return true;
     const bad = results.at(-1);
     const lines = bad.out.split('\n').filter((l) => l.trim()).slice(-LAST_LINES);
@@ -571,6 +581,7 @@ export class Engine extends EventEmitter {
       this.record(agent, got);
       this.log(agent, 'tool', `brought ${got.files.length === 1 ? got.files[0].path : `${got.files.length} files`} into the project`);
     }
+    if (copy.opened?.length) this.log(agent, 'text', `Brought over without the git history inside: ${copy.opened.join(', ')}`);
     if (got.left.length) this.log(agent, 'text', `Left behind, because git ignores ${got.left.length === 1 ? 'it' : 'them'}: ${got.left.slice(0, 8).join(', ')}${got.left.length > 8 ? ` and ${got.left.length - 8} more` : ''}`);
     await this.leave(agent);
     return true;
@@ -669,6 +680,7 @@ export class Engine extends EventEmitter {
       this.log(agent, 'done', text);
       if (agent.task) this.mark(agent.task, 'done');
       Object.assign(agent, { status: 'idle', task: null, ask: null });
+      if (agent.queue.length) this.after = [...(this.after ?? []), () => agent.status === 'idle' && this.resume(agent, agent.session ? 'Your last task is done.' : this.again(agent, 'Your last task is done.'))];
       return;
     }
     if (kind === 'limit') {
@@ -783,6 +795,8 @@ export class Engine extends EventEmitter {
   }
 
   resume(agent, prompt) {
+    // Words that came while it was checked, or while its work was brought in.
+    if (agent.queue.length && this.fits(agent)) prompt += `\n\nThe user also said:\n${agent.queue.splice(0).join('\n\n')}`;
     if (agent.task && this.fits(agent)) this.mark(agent.task, 'doing');
     return this.run(agent, prompt, { session: agent.session });
   }

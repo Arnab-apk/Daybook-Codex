@@ -306,6 +306,62 @@ test('a planted .git file in the copy is not followed', async (t) => {
   assert.equal(await read('ok.txt'), 'ok');
 });
 
+test('files in a git repository that the agent made or cloned arrive too', async (t) => {
+  const { engine, dir, read, status } = await scriptedCrew(t, TWO, {
+    backend: async ({ write, cwd }) => {
+      await write('cloned/a.txt', 'a');
+      await write('cloned/deep/inner/b.txt', 'b');
+      for (const place of ['cloned/deep/inner', 'cloned']) {
+        git(path.join(cwd, place), 'init', '-q');
+        git(path.join(cwd, place), 'add', '-A');
+        git(path.join(cwd, place), 'commit', '-qm', 'template');
+      }
+      await write('fresh/c.txt', 'c');
+      git(path.join(cwd, 'fresh'), 'init', '-q'); // No commit yet, which stops git add.
+      await write('node_modules/x/.git/HEAD', 'not ours to touch');
+    },
+  }, { isolate: true });
+  await engine.start('T1');
+  assert.equal(engine.agent('backend').ask, null, engine.agent('backend').ask?.text);
+  assert.equal(status('T1'), 'done');
+  assert.equal(await read('cloned/a.txt'), 'a');
+  assert.equal(await read('cloned/deep/inner/b.txt'), 'b');
+  assert.equal(await read('fresh/c.txt'), 'c');
+  for (const place of ['cloned', 'cloned/deep/inner', 'fresh']) assert.ok(!existsSync(path.join(dir, place, '.git')), place);
+  assert.match(engine.agent('backend').feed.map((f) => f.text).join('\n'), /without the git history inside: .*cloned/);
+});
+
+test('a project with another repository inside is refused, not copied with holes', async (t) => {
+  const { engine, dir, put, turns } = await scriptedCrew(t, TWO, {}, { isolate: true });
+  await put('part/a.txt', 'a');
+  git(path.join(dir, 'part'), 'init', '-q');
+  git(path.join(dir, 'part'), 'add', '-A');
+  git(path.join(dir, 'part'), 'commit', '-qm', 'x');
+  await engine.start('T1');
+  assert.equal(turns.length, 0);
+  assert.match(engine.agent('backend').ask.text, /part has a git repository of its own/);
+});
+
+test('git commands of the agent cannot hide work or smuggle in ignored files', async (t) => {
+  const { engine, read, status } = await scriptedCrew(t, TWO, {
+    backend: async ({ write, cwd }) => {
+      git(cwd, 'update-index', '--assume-unchanged', 'a.txt');
+      git(cwd, 'update-index', '--skip-worktree', 'b.txt');
+      git(cwd, 'rm', '-q', '--cached', 'c.txt');
+      await write('a.txt', 'new a');
+      await write('b.txt', 'new b');
+      await write('c.txt', 'new c');
+      await write('.env', 'KEY=agent');
+      git(cwd, 'add', '-f', '.env');
+      await rm(path.join(cwd, 'crew/tasks.md'));
+    },
+  }, { isolate: true, files: { 'a.txt': 'a', 'b.txt': 'b', 'c.txt': 'c', '.env': 'KEY=1', '.gitignore': '.env\n' } });
+  await engine.start('T1');
+  assert.equal(status('T1'), 'done', engine.agent('backend').ask?.text);
+  assert.deepEqual([await read('a.txt'), await read('b.txt'), await read('c.txt'), await read('.env')], ['new a', 'new b', 'new c', 'KEY=1']);
+  assert.match(await read('crew/tasks.md'), /T1 @backend/);
+});
+
 test('without a copy the task does not start, instead of quietly sharing the project', async (t) => {
   const { engine, turns, status } = await scriptedCrew(t, TWO, {}, { isolate: true });
   engine.copies.create = async () => {

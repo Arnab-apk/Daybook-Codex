@@ -28,11 +28,12 @@ export class History {
   }
 
   /**
-   * at: a worktree of ours, as { dir, git }. Both are always named, so a `.git`
-   * file that an agent wrote is never followed.
+   * at: a worktree of ours, as { dir, git, index }. All are always named, so a
+   * `.git` file that an agent wrote is never followed, and what it does with
+   * git there does not count.
    */
   git(args, { input, at, env: more, raw = false } = {}) {
-    return this.run(['--git-dir', at?.git ?? this.place, '--work-tree', at?.dir ?? this.dir, ...QUIET, ...args], { cwd: at?.dir ?? this.dir, input, env: more, raw });
+    return this.run(['--git-dir', at?.git ?? this.place, '--work-tree', at?.dir ?? this.dir, ...QUIET, ...args], { cwd: at?.dir ?? this.dir, input, env: { ...(at?.index && { GIT_INDEX_FILE: at.index }), ...more }, raw });
   }
 
   run(args, { cwd = this.dir, input, env: more, raw = false } = {}) {
