@@ -1,7 +1,7 @@
 // The tryouts are only as fair as their checks, so the checks get tests too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { copyInto, grade, loadTasks } from '../src/tryout/tasks.js';
@@ -33,6 +33,17 @@ for (const task of tasks) {
     assert.ok(starter.total >= 10);
   });
 }
+
+test('correct work passes when the temp folder is a link, as on macOS', { skip: process.platform === 'win32' && 'links need admin rights on Windows' }, async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), 'crewdraft-link-'));
+  await mkdir(path.join(base, 'real'));
+  await symlink(path.join(base, 'real'), path.join(base, 'link'));
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = path.join(base, 'link');
+  t.after(() => (before === undefined ? delete process.env.TMPDIR : (process.env.TMPDIR = before)));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  for (const task of tasks) assert.deepEqual(failed(await gradeWith(t, task.id, 'solution')), [], task.id);
+});
 
 test('share-links: a common but unsafe path check is caught', async (t) => {
   const result = await gradeWith(t, 'share-links', 'solution', {

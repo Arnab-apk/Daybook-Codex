@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fromProbe } from '../../src/tryout/tasks.js';
@@ -23,7 +23,9 @@ const CHECKS = [
 ];
 
 export default async function check({ dir, probe }) {
-  const place = await mkdtemp(path.join(tmpdir(), 'crewdraft-share-'));
+  // The temp folder is a link on macOS and can have a short name on Windows.
+  // Code that rightly follows links would leave the folder it may read.
+  const place = await realpath(await mkdtemp(path.join(tmpdir(), 'crewdraft-share-')));
   try {
     const root = path.join(place, 'files');
     await mkdir(path.join(root, 'notes'), { recursive: true });
