@@ -13,6 +13,8 @@ import { isSession } from '../harness/words.js';
 import { parseBoard, ready, setStatus } from './board.js';
 import { History } from './history.js';
 import { historyDir, readRecord, updateRecord } from './record.js';
+import { giveSkill, takeSkill } from './equip.js';
+import { Form } from './form.js';
 import { readMembers, shapeCrew } from './shape.js';
 import { Copies } from './copies.js';
 import { pace, Speeds } from './speed.js';
@@ -69,6 +71,9 @@ Find the cause and fix it. Do not skip, weaken or delete tests, and do not chang
 /** Someone who just joined and has not done anything yet. */
 const newcomer = ({ id, title, skills, base }) => ({ id, title, skills, base, status: 'idle', task: null, harness: 'claude', model: null, effort: null, usedEffort: null, speed: null, usedModel: null, session: null, handover: '', sessionCost: 0, cost: 0, tokens: 0, usage: {}, turns: 0, now: '', feed: [], queue: [], files: new Set(), ask: null, allow: [], copy: null, tries: 0, startedAt: 0 });
 
+/** Tokens an agent used that were not read from a cache, on any tool. */
+const workOf = (agent) => Object.values(agent.usage).reduce((n, u) => n + u.fresh + u.writes + u.output, 0);
+
 const LAST_LINES = 12;
 export const MOST_KEPT = 90;
 /** The work is there, but it is not in or not proven yet. */
@@ -101,6 +106,7 @@ export class Engine extends EventEmitter {
     Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, wantedEffort: effort, permission, mode, ecoModels, turn, look });
     this.samples = Object.fromEntries(Object.keys(HARNESSES).map((id) => [id, []]));
     this.speeds = new Speeds();
+    this.form = new Form();
     this.meters = {
       usd: { ...METERS.usd, spent: 0, limit: budget, perTurn },
       tokens: { ...METERS.tokens, spent: 0, limit: tokenBudget, perTurn: tokensPerTurn },
@@ -784,6 +790,23 @@ export class Engine extends EventEmitter {
     for (const a of this.agents) if (a.ask?.kind === 'signin' && a.harness === harness) this.approve(a.id);
   }
 
+  /** Counts a finished task for the skills that its agent had. */
+  score(agent, mark) {
+    this.form.add(agent.skills, mark, { tokens: agent.since === undefined ? 0 : workOf(agent) - agent.since, among: this.agents.flatMap((a) => a.skills) });
+  }
+
+  /** Gives an agent a skill or takes it away. From its next task on. */
+  async equip(id, skill, on) {
+    const agent = this.agent(id);
+    if (agent.status === 'working') return `${agent.title} is busy. Wait, or stop it with s.`;
+    const problem = await (on ? giveSkill(this.dir, id, skill) : takeSkill(this.dir, id, skill.name)).catch((error) => error.message);
+    if (problem) return problem;
+    for (const m of await readMembers(this.dir)) Object.assign(this.agent(m.id) ?? {}, { skills: m.skills });
+    this.log(agent, 'you', on ? `Use ${skill.name} from your next task on.` : `Stop using ${skill.name}.`);
+    this.changed();
+    return null;
+  }
+
   /** Takes one change back. All of it or nothing. */
   async undo(change) {
     if (this.working.length) return this.say('Wait until nobody is working, then undo.'), false;
@@ -798,6 +821,7 @@ export class Engine extends EventEmitter {
     if (agent) this.log(agent, 'you', `Took back: ${change.files.map((f) => f.path).join(', ')}`);
     if (change.task && this.tasks.find((t) => t.id === change.task)?.status === 'done') {
       this.mark(change.task, 'todo');
+      if (agent) this.score({ ...agent, since: undefined }, 'lost');
       delete this.proof[change.task];
     }
     await this.save();
@@ -827,7 +851,10 @@ export class Engine extends EventEmitter {
     if (kind === 'done') {
       if (!(await (agent.copy ? this.handIn(agent, text) : this.verify(agent, text)))) return;
       this.log(agent, 'done', text);
-      if (agent.task) this.mark(agent.task, 'done');
+      if (agent.task) {
+        this.score(agent, !this.proof[agent.task]?.ok ? 'open' : agent.tries ? 'later' : 'first');
+        this.mark(agent.task, 'done');
+      }
       Object.assign(agent, { status: 'idle', task: null, ask: null });
       if (agent.queue.length) this.after = [...(this.after ?? []), () => agent.status === 'idle' && this.resume(agent, agent.session ? 'Your last task is done.' : this.again(agent, 'Your last task is done.'))];
       return;
@@ -852,6 +879,7 @@ export class Engine extends EventEmitter {
       this.after = [...(this.after ?? []), () => agent.ask?.kind === 'limit' && this.way(agent.harness) && this.assign(agent.id, { harness: this.way(agent.harness) })];
       return;
     }
+    if (kind === 'check' && agent.tries && agent.skills) this.say(`${agent.title} did not pass twice. Press w to look for a skill that helps, or x for a stronger model.`);
     if (kind !== 'check' || this.closed || agent.tries >= this.repairs) return;
     const refusal = this.refusal(agent);
     if (refusal) return this.say(`${agent.title} may still try to fix it, but not now. ${refusal}`);
@@ -882,7 +910,7 @@ export class Engine extends EventEmitter {
     agent.task = id;
     this.log(agent, 'task', `${id} ${task.title}`);
     this.mark(id, 'doing');
-    Object.assign(agent, { handover: '', tries: 0 });
+    Object.assign(agent, { handover: '', tries: 0, since: workOf(agent) });
     delete this.proof[id];
     return this.run(agent, taskPrompt(task, this.tasks, this.checks));
   }
@@ -1086,6 +1114,7 @@ export class Engine extends EventEmitter {
       return this.resume(agent, `The user said no to this: ${agent.ask.text}. Find another way, and end with your DONE or NEEDS YOU line.`);
     }
     const kept = agent.copy ? await this.shelve(agent) : null;
+    if (agent.task && agent.ask.kind === 'check') this.score(agent, 'lost');
     this.log(agent, 'you', 'Dropped this task.');
     if (agent.task) this.mark(agent.task, 'todo');
     Object.assign(agent, { status: 'idle', task: null, ask: null, session: null, handover: '' });

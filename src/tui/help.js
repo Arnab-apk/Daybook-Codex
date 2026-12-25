@@ -12,7 +12,7 @@ const ROWS = [
   ['m', 'Message it, even while it works. Ctrl+T to speak it'],
   ['o', 'Open its full session in Claude Code, Codex or OpenCode'],
   ['Look closer'],
-  ['t', 'Token usage and cache hits'],
+  ['t  w', 'Token usage and cache hits. Skills, ranked live'],
   ['v', 'See what it changed, and undo it'],
   ['← → ↑ ↓', 'Choose an agent, or a task. 1 to 6 work too'],
   ['/', 'Type a command instead of a key'],

@@ -14,6 +14,7 @@ import { runCommand, suggest } from './commands.js';
 import { C, kitFor, wear } from './colour.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
+import { League } from './league.js';
 import { Limits } from './limits.js';
 import { Runner } from './runner.js';
 import { drawLeft } from './usage.js';
@@ -189,6 +190,7 @@ export class Room {
       case 'o': this.openSession(); break;
       case 'x': this.chooseRunner(); break;
       case 't': this.app.open(new Tokens(engine)); break;
+      case 'w': this.coach ? engine.say('In a real crew this ranks its skills live, and finds new ones.') : this.app.open(new League(engine)); break;
       case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
       case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
       case 'k': this.coach ? engine.say('In a real crew this chooses what must pass before a task is done, such as npm test.') : this.app.open(new Checks(engine)); break;

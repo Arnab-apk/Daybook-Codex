@@ -21,6 +21,7 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
 | **Runs a crew** | Agents work through one task list, each with the skills that won |
+| [**Ranks skills while they work**](#see-which-skills-really-help) (next version) | A league table that moves with every finished task, and skills you can swap in the middle of a project |
 | [**Fits the crew to your project**](#change-who-is-in-the-crew) (next version) | Agents with names and jobs of their own, like Live Map or Payments, and the lead changes them while it plans |
 | [**Works with any provider**](#use-it-without-a-subscription) (next version) | Claude Code, Codex, or OpenCode with an NVIDIA, OpenRouter, Groq or Gemini key, a model on your own computer, or a free one |
 | [**Chooses how hard to think**](#save-tokens-without-losing-quality) (next version) | Each model's own levels, its speed on your computer, and `auto` that starts low and goes up when a check fails |
@@ -151,6 +152,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `m` | Send a message, also while it works |
 | `o` | Open its full session in its own tool, then come back |
 | **Look closer** | |
+| `w` | Rank the skills live, change who has which, and find new ones |
 | `t` | See fresh input, cache reads and writes, output and cache hit rates |
 | `v` | See what it changed, and undo it |
 | `←` `→` or `1` to `6` | Choose an agent |
@@ -176,6 +178,19 @@ The mouse works too: click an agent, a task or a key, and scroll to read back. H
 The names come from your idea: a bus tracker gets a Live Map, a bill splitter gets Payments. When you press `p`, the lead can change the crew to fit your plan. It writes the list in `crew/crew.md`, and CrewDraft makes the agents from it. You can edit that file too, it counts from the next plan on. Two to six members is the range, and more members cost more tokens.
 
 Nobody who has worked or has a task is removed, and a file in `.claude/agents` that you changed is left alone.
+
+### See which skills really help
+
+Press `w`. Every finished task counts for the skills its agent had:
+
+- **green**: it passed your checks at the first try
+- **amber**: it passed after a repair
+- **red**: you dropped the task or undid it
+- **grey**: there was no check, so it says nothing about quality. Set one with `k`
+
+Go to an agent with `←` `→`. `Space` takes a skill out or puts one in, `o` looks online for the topics of its open tasks, and `/` searches for words of your own. A change counts from the next task on. Skills from outside the catalog are checked first, and files you changed yourself are never overwritten.
+
+After three checked tasks a skill's form also moves it up or down when CrewDraft suggests skills for your next project. This is what happened in your projects, not proof: a task also depends on the model and on the task itself. Tryouts are the fair test. The table stays on your computer.
 
 ### Type commands or speak
 
@@ -461,7 +476,7 @@ No scanner catches everything. Read what you install.
 
 - Tryouts run on Claude Code and Codex only.
 - Agents share one folder unless you turn on own copies with `i`. Even then, two results can fit together line by line and still not work together, so check the project as a whole.
-- No public results table yet. Yours stay on your computer.
+- No public results table yet. Yours stays on your computer.
 - Agents stop when you quit. They do not run in the background.
 
 ## Help out

@@ -1,12 +1,16 @@
 // Ranks skills for each need in the spec and explains every pick.
 import { readFile } from 'node:fs/promises';
+import { ENOUGH, Form } from './crew/form.js';
 import { NEEDS, STACKS, mentions } from './spec.js';
 import { checkSkill } from './safety.js';
 import { fetchSkill, latestCommit, listSkillFolders, SkillError } from './skills.js';
 
+/** The hand-picked skills, with how each did in your projects. */
 export async function loadCatalog() {
   if (process.env.CREWDRAFT_CATALOG === 'none') return []; // Only your own --source repos.
-  return JSON.parse(await readFile(new URL('../catalog/catalog.json', import.meta.url), 'utf8')).skills;
+  const form = new Form();
+  const { skills } = JSON.parse(await readFile(new URL('../catalog/catalog.json', import.meta.url), 'utf8'));
+  return skills.map((s) => (form.of(s.name) ? { ...s, form: { ...form.of(s.name), chance: form.chance(s.name) } } : s));
 }
 
 // Used only for skills from --source, which nobody has sorted by hand.
@@ -76,6 +80,11 @@ export function scoreSkill(skill, need, spec) {
   if (shared.length) {
     score += Math.min(1, shared.length * 0.5);
     reasons.push(`mentions ${shared.slice(0, 2).join(' and ')}`);
+  }
+  // How it did in your own projects, once there is enough to go on.
+  if (skill.form?.checked >= ENOUGH) {
+    score += (skill.form.chance - 0.5) * 2;
+    reasons.push(`passed at the first try in ${skill.form.first} of ${skill.form.checked} of your tasks`);
   }
   // The crew carries this text on every run, so long skills must earn it.
   score -= Math.min(3, skill.tokens / 2500);

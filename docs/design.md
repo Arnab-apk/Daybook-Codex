@@ -138,6 +138,14 @@ It reports tokens and, for some providers, dollars. Tokens count against the tok
 
 The levels come from the programs (`supportedEffortLevels`, `supportedReasoningEfforts` and `variants`), so there is no list of ours to go stale. Speed is output tokens, thinking included, divided by the time from asking to the end of an answer. Time spent in tools is left out. Only totals per model are kept, in the cache folder.
 
+### A crew that changes
+
+Names come first from plain rules over the idea, because that is free and instant. The lead can write another list in `crew/crew.md` while it plans, and CrewDraft makes the agent files from it. A list from a model is input like any other: one format, plain letters, two to six members, all or nothing. Members who worked, have a task or have a file that you changed always stay.
+
+Skills from online are found through the `skills` program of skills.sh, at one version that we read. We send fixed words for the topics we see, never the idea. Installs decide only the order in which we look. Every skill is then pinned and checked like any skill from outside the catalog, and waits for a person to switch it on.
+
+Form counts finished tasks for each skill: passed at the first try, later, or lost. The chance to pass starts at one half and moves with each checked task, `(first + 2) / (checked + 4)`, so one lucky task changes little. It moves a suggestion by one point at most, and only after three checked tasks, because an agent's result depends on much more than its skill.
+
 ### Keeping part of a plan
 
 The spending limit is about money. A plan has another limit, shared with everything
