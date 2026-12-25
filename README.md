@@ -220,7 +220,7 @@ Tryouts still need Claude Code or Codex. Without them, skills are picked by matc
 
 Press `x` and choose the quality with `←` `→`. You see the levels that this model really has, as its own program lists them, and how fast it was on your computer in tokens per second. Or start with `crewdraft open --effort auto`.
 
-`auto` picks a level for each task: low for small ones like texts, high for logins, payments and the plan, and medium for the rest. When a task fails your check, the next try goes one level up. So you pay for the strong level only where it is needed. This protects quality as well as your checks do, so set one with `k`.
+`auto` picks a level for each task: low for small ones like typos, high for logins, payments and the plan, and medium for the rest. When a task fails your check, the next try goes one level up. So you pay for the strong level only where it is needed. This protects quality as well as your checks do, so set one with `k`.
 
 These help too: checks run on your computer and use no tokens, each agent loads only its own skills, and sessions continue so that most input comes from cache. `t` shows how much.
 
@@ -276,6 +276,7 @@ Choose checks once the project has some tests. A passing check is evidence, not 
 Press `i` in the control room, or start with `crewdraft open --isolate`. From then on each new task works in its own copy of the project. CrewDraft remembers the choice for this crew.
 
 - Nobody sees the work until the task is done. Then it is put into your project.
+- They also run after a message that made an agent change files. `n` leaves it as it is.
 - What you or another agent changed in the meantime is kept. If both changed the same lines, your project is not touched. The agent has a `?` and you choose: `y` lets it merge both in its copy, `n` drops its work.
 - If a task fails, is stopped or CrewDraft closes, the unfinished work stays in the copy. Dropped work stays in the list under `v`, and `u` brings it back.
 - A copy starts from your files as they are now, saved in git or not. Files that git ignores, such as `.env`, are not copied in and not brought back.

@@ -350,6 +350,37 @@ test('words sent while the checks fail go along with the repair', async (t) => {
   assert.equal(c.engine.agent('backend').queue.length, 0);
 });
 
+test('work you ask for in a message is checked too, once it changed a file', async (t) => {
+  let write;
+  const { engine, runs, turns, again } = await checked(t, { backend: async (o) => write?.(o) }, { repairs: 0 });
+  await engine.message('backend', 'How does it work?');
+  assert.equal((await runs()).length, 0, 'talking changes nothing');
+  write = (o) => o.write('crew/notes.md', 'a link');
+  await engine.message('backend', 'Look something up.');
+  assert.equal((await runs()).length, 0, 'notes are no work');
+  write = (o) => o.write('ok.txt', 'no');
+  await engine.message('backend', 'Change it.');
+  assert.equal((await runs()).length, 1);
+  assert.equal(engine.agent('backend').ask.kind, 'check');
+  assert.deepEqual(engine.proof, {}, 'there is no task it could prove');
+  // It is still not checked after a restart, and the repair does not need a task.
+  const next = await again();
+  assert.equal(next.agent('backend').ask.kind, 'check');
+  write = (o) => o.write('ok.txt', 'yes');
+  await next.approve('backend');
+  assert.match(turns.at(-1).prompt, /did not pass/);
+  assert.equal(next.agent('backend').status, 'idle');
+  assert.equal((await runs()).length, 2);
+  // Leaving it broken is your choice, and it does not come up again by itself.
+  write = (o) => o.write('ok.txt', 'broken');
+  await next.message('backend', 'Break it.');
+  await next.deny('backend');
+  assert.equal(next.agent('backend').ask, null);
+  write = null;
+  await next.message('backend', 'Thanks.');
+  assert.equal((await runs()).length, 3);
+});
+
 test('undoing a checked task takes its proof back too', async (t) => {
   const { engine, status } = await checked(t, { backend: async ({ write }) => write('ok.txt', 'yes') });
   await engine.start('T1');

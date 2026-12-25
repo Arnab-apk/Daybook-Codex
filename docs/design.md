@@ -215,6 +215,9 @@ than anything else here.
   not proof.
 - **With own copies, what was checked is what arrives.** The newest project goes
   into the copy first, then a picture is taken, then the checks run, and that
+- **They follow every change that was asked for**: after a task, and after a
+  message that changed a file outside `crew/`. The second has no line in the task
+  list, so it can fail and be repaired, but proves nothing about a task.
   picture is brought in. If the project changed meanwhile, it is done once more.
   After that we bring it in and say that the last changes were not checked.
 - **A mark in the task list is not enough.** While an agent works on a task, a

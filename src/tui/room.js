@@ -560,7 +560,9 @@ export class Room {
     for (let row = top; row < bottom; row++) canvas.text(x, row, '▌', { fg: C.amber });
     canvas.text(x + 2, top, `${agent.title} ${title}`, { fg: C.amber, bold: true }, w - 2);
     shown.forEach((line, i) => canvas.text(x + 2, top + 1 + i, line, { fg: C.chalk }));
-    drawKeys(canvas, bottom - 1, keys, x + 2, this.app, x + w);
+    // After a message there is no task that could go back on the list.
+    const fitting = agent.task ? keys : keys.map(([key, label]) => [key, label === 'drop the task' ? 'leave it' : label]);
+    drawKeys(canvas, bottom - 1, fitting, x + 2, this.app, x + w);
     return top;
   }
 

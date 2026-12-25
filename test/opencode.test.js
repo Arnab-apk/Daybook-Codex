@@ -136,6 +136,8 @@ test('auto quality starts low on easy work, high on hard work, and goes up after
   const task = (title, after = []) => ({ title, after });
   assert.equal(autoEffort(levels, task('Fix a typo in the readme')), 'low');
   assert.equal(autoEffort(levels, task('Build the booking page')), 'medium');
+  assert.equal(autoEffort(levels, task('Build index.html, styles.css and src/app.js: add flatmates, show names as plain text')), 'medium', 'a detail does not make it small');
+  assert.equal(autoEffort(levels, task('Write README.md and put the page online')), 'low');
   assert.equal(autoEffort(levels, task('Add login and payments')), 'high');
   assert.equal(autoEffort(levels, null), 'high', 'the plan');
   assert.equal(autoEffort(levels, task('Build the booking page'), 2), 'xhigh');

@@ -180,7 +180,7 @@ export class Engine extends EventEmitter {
       agent.model = agent.harness === usual && this.model ? this.model : old?.harness === agent.harness ? (old.model ?? null) : null;
       agent.effort = this.wantedEffort ?? (/^[a-z]{2,12}$/.test(old?.effort ?? '') ? old.effort : null);
       if (!old) continue;
-      for (const key of ['cost', 'tokens', 'usage', 'turns', 'task', 'ask', 'tries']) if (old[key] !== undefined) agent[key] = old[key];
+      for (const key of ['cost', 'tokens', 'usage', 'turns', 'task', 'ask', 'tries', 'loose']) if (old[key] !== undefined) agent[key] = old[key];
       // A session only means something to the program that made it.
       if ((old.harness ?? 'claude') === agent.harness) {
         agent.session = isSession(old.session) ? old.session : null;
@@ -655,7 +655,8 @@ export class Engine extends EventEmitter {
    */
   async verify(agent, text) {
     const id = agent.task;
-    if (!id || !this.checks.length) return true;
+    // Work that you asked for in a message counts too, once it changed a file.
+    if (!(id || agent.loose) || !this.checks.length) return true;
     const cwd = this.place(agent);
     // The name of a script says little: an agent can change what it runs.
     for (const { command, means } of this.checks) {
@@ -688,21 +689,25 @@ export class Engine extends EventEmitter {
       agent.now = '';
     }
     if (stop.signal.aborted) {
-      await this.settle(agent, { kind: 'unchecked', text: 'It says the task is done. The checks were stopped before the end.', said: text });
+      await this.settle(agent, { kind: 'unchecked', text: 'It says it is done. The checks were stopped before the end.', said: text });
       return false;
     }
     const ok = results.every((r) => r.ok);
     // Agents in the same folder can break or help each other's checks.
     const shared = !agent.copy && this.working.some((a) => a !== agent && !a.copy && a.id !== LEAD);
-    this.proof[id] = { ok, at: Date.now(), results: results.map(({ command, ok: passed, code, ms, why }) => ({ command, ok: passed, code, ms, ...(why && { why }) })), ...(shared && { shared }) };
+    if (id) this.proof[id] = { ok, at: Date.now(), results: results.map(({ command, ok: passed, code, ms, why }) => ({ command, ok: passed, code, ms, ...(why && { why }) })), ...(shared && { shared }) };
     for (const result of results) this.log(agent, result.ok ? 'passed' : 'failed', describeCheck(result));
     if (ok && agent.queue.length && !this.closed) {
       // You said something in the meantime. It hears that before this is done.
       await this.settle(agent, { kind: 'stopped', text: 'It passed its checks. You said something while they ran, and it reads that now.' });
-      this.after = [...(this.after ?? []), () => agent.ask?.kind === 'stopped' && this.resume(agent, agent.session ? 'Your work passed the checks. End with your DONE or NEEDS YOU line.' : this.again(agent))];
+      this.after = [...(this.after ?? []), () => agent.ask?.kind === 'stopped' && this.resume(agent, agent.session ? 'Your work passed the checks. End with your DONE or NEEDS YOU line.' : this.again(agent, id ? '' : 'Your work passed the checks. End with your DONE or NEEDS YOU line.'))];
       return false;
     }
-    if (ok) return true;
+    if (ok) {
+      agent.loose = false;
+      if (!id) agent.tries = 0;
+      return true;
+    }
     const bad = results.at(-1);
     const lines = bad.out.split('\n').filter((l) => l.trim()).slice(-LAST_LINES);
     await this.settle(agent, { kind: 'check', text: [describeCheck(bad), ...lines].join('\n'), said: text, failed: { command: bad.command, out: bad.out, reason: describeCheck(bad) } });
@@ -713,6 +718,7 @@ export class Engine extends EventEmitter {
   repair(agent, { failed }) {
     agent.tries++;
     const prompt = repairPrompt(failed, failed.reason);
+    if (!agent.session && !agent.task) return this.resume(agent, this.again(agent, prompt));
     return this.resume(agent, agent.session ? prompt : `${this.again(agent)}\n\n${prompt}`);
   }
 
@@ -784,6 +790,7 @@ export class Engine extends EventEmitter {
       return [{ ...f, ...((theirs || (others.length && !mine)) && { unsure: true }) }];
     });
     if (files.length) this.record(agent, { from: before, to: after, files });
+    if (!agent.task && agent.id !== LEAD && files.some((f) => !f.unsure && !/^(crew|\.claude)\//.test(f.path))) agent.loose = true;
   }
 
   /** After a sign-in: agents that were waiting for it carry on. */
@@ -1118,9 +1125,9 @@ export class Engine extends EventEmitter {
     const failed = agent.task && agent.ask.kind === 'check';
     const kept = agent.copy ? await this.shelve(agent) : null;
     if (failed) this.score(agent, 'lost');
-    this.log(agent, 'you', 'Dropped this task.');
+    this.log(agent, 'you', agent.task ? 'Dropped this task.' : 'Leave it as it is.');
     if (agent.task) this.mark(agent.task, 'todo');
-    Object.assign(agent, { status: 'idle', task: null, ask: null, session: null, handover: '' });
+    Object.assign(agent, { status: 'idle', task: null, ask: null, session: null, handover: '', loose: false });
     // Only now, because until here nothing can be brought back yet.
     if (kept) this.say(kept);
     await this.save();
@@ -1236,7 +1243,7 @@ export class Engine extends EventEmitter {
   }
 
   save() {
-    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, effort: a.effort, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
+    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, effort: a.effort, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, loose: a.loose === true, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
     return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop } }).catch(() => {});
   }
