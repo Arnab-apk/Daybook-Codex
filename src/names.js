@@ -9,18 +9,18 @@ import { mentions } from './spec.js';
  * your computer.
  */
 export const TOPICS = [
-  { id: 'live-map', title: 'Live Map', base: ['frontend', 'mobile'], search: 'maps', words: ['map', 'maps', 'bus', 'buses', 'cab', 'taxi', 'route', 'routes', 'location', 'locations', 'near me', 'nearby', 'gps', 'delivery', 'parking'], job: 'Owns the map and everything on it: places, routes and positions.' },
-  { id: 'chat', title: 'Chat', base: ['frontend', 'mobile'], search: 'realtime chat', words: ['chat', 'chats', 'messages', 'messenger', 'messaging', 'support desk'], job: 'Owns the conversation: messages, who is online and what is unread.' },
-  { id: 'gameplay', title: 'Gameplay', base: ['frontend', 'mobile'], search: 'game development', not: ['near me', 'nearby', 'find', 'scores', 'tickets', 'tournament'], words: ['game', 'games', 'puzzle', 'arcade', 'quiz', 'multiplayer', 'chess'], job: 'Owns how it plays: rules, controls, scores and feedback.' },
-  { id: 'charts', title: 'Charts', base: ['frontend', 'mobile'], search: 'data visualization', words: ['dashboard', 'analytics', 'charts', 'graphs', 'statistics', 'stats', 'metrics', 'reports'], job: 'Owns the numbers people see: charts, filters and tables.' },
-  { id: 'gallery', title: 'Gallery', base: ['frontend', 'mobile'], search: 'image upload', words: ['photo', 'photos', 'images', 'pictures', 'gallery', 'portfolio', 'video', 'videos', 'wallpaper'], job: 'Owns pictures and video: upload, sizes, previews and speed.' },
-  { id: 'storefront', title: 'Storefront', base: ['frontend', 'mobile'], search: 'ecommerce', words: ['shop', 'store', 'ecommerce', 'e-commerce', 'marketplace', 'cart', 'menu', 'restaurant', 'catalog'], job: 'Owns the way to buy: products, search, cart and checkout pages.' },
-  { id: 'payments', title: 'Payments', base: ['backend'], search: 'payments', words: ['payment', 'payments', 'upi', 'razorpay', 'stripe', 'billing', 'invoice', 'invoices', 'subscription', 'subscriptions', 'split bills', 'donation', 'donations', 'fees', 'wallet', 'expenses', 'expense'], job: 'Owns money: amounts, who owes what, and proof of every payment.' },
-  { id: 'bookings', title: 'Bookings', base: ['backend'], search: 'calendar scheduling', words: ['booking', 'bookings', 'appointment', 'appointments', 'reservation', 'reservations', 'schedule', 'scheduling', 'calendar', 'timetable', 'slots', 'attendance'], job: 'Owns times and places: free slots, double bookings and reminders.' },
-  { id: 'stock', title: 'Stock', base: ['backend'], search: 'inventory', words: ['inventory', 'stock', 'warehouse', 'waste', 'supplies'], job: 'Owns what is there and how much: counts, changes and history.' },
-  { id: 'live-feed', title: 'Live Feed', base: ['backend'], search: 'websocket realtime', words: ['live', 'realtime', 'real-time', 'real time', 'tracking', 'tracker', 'notifications', 'alerts', 'scores'], job: 'Owns what changes by the second: updates, notifications and reconnecting.' },
-  { id: 'speech', title: 'Speech', base: ['ai'], search: 'speech to text', words: ['voice', 'speech', 'transcribe', 'transcription', 'recordings', 'lecture', 'lectures', 'podcast', 'audio', 'call', 'calls'], job: 'Owns sound: recordings, turning speech into text, and long files.' },
-  { id: 'assistant', title: 'Assistant', base: ['ai'], search: 'chatbot rag', words: ['chatbot', 'assistant', 'copilot', 'rag', 'tutor', 'agent', 'agents'], job: 'Owns the answers: what it may use, how it cites, and when it says it does not know.' },
+  { id: 'live-map', title: 'Live Map', base: ['frontend', 'mobile'], search: 'maps', words: ['map', 'maps', 'bus', 'buses', 'cab', 'taxi', 'route', 'routes', 'location', 'locations', 'near me', 'nearby', 'gps', 'delivery', 'parking'], job: 'Owns the map and everything on it (places, routes and positions).' },
+  { id: 'chat', title: 'Chat', base: ['frontend', 'mobile'], search: 'realtime chat', words: ['chat', 'chats', 'messages', 'messenger', 'messaging', 'support desk'], job: 'Owns the conversation (messages, who is online and what is unread).' },
+  { id: 'gameplay', title: 'Gameplay', base: ['frontend', 'mobile'], search: 'game development', not: ['near me', 'nearby', 'find', 'scores', 'tickets', 'tournament'], words: ['game', 'games', 'puzzle', 'arcade', 'quiz', 'multiplayer', 'chess'], job: 'Owns how it plays (rules, controls, scores and feedback).' },
+  { id: 'charts', title: 'Charts', base: ['frontend', 'mobile'], search: 'data visualization', words: ['dashboard', 'analytics', 'charts', 'graphs', 'statistics', 'stats', 'metrics', 'reports'], job: 'Owns the numbers people see (charts, filters and tables).' },
+  { id: 'gallery', title: 'Gallery', base: ['frontend', 'mobile'], search: 'image upload', words: ['photo', 'photos', 'images', 'pictures', 'gallery', 'portfolio', 'video', 'videos', 'wallpaper'], job: 'Owns pictures and video (upload, sizes, previews and speed).' },
+  { id: 'storefront', title: 'Storefront', base: ['frontend', 'mobile'], search: 'ecommerce', words: ['shop', 'store', 'ecommerce', 'e-commerce', 'marketplace', 'cart', 'menu', 'restaurant', 'catalog'], job: 'Owns the way to buy (products, search, cart and checkout pages).' },
+  { id: 'payments', title: 'Payments', base: ['backend'], search: 'payments', words: ['payment', 'payments', 'upi', 'razorpay', 'stripe', 'billing', 'invoice', 'invoices', 'subscription', 'subscriptions', 'split bills', 'donation', 'donations', 'fees', 'wallet', 'expenses', 'expense'], job: 'Owns money (amounts, who owes what, and proof of every payment).' },
+  { id: 'bookings', title: 'Bookings', base: ['backend'], search: 'calendar scheduling', words: ['booking', 'bookings', 'appointment', 'appointments', 'reservation', 'reservations', 'schedule', 'scheduling', 'calendar', 'timetable', 'slots', 'attendance'], job: 'Owns times and places (free slots, double bookings and reminders).' },
+  { id: 'stock', title: 'Stock', base: ['backend'], search: 'inventory', words: ['inventory', 'stock', 'warehouse', 'waste', 'supplies'], job: 'Owns what is there and how much (counts, changes and history).' },
+  { id: 'live-feed', title: 'Live Feed', base: ['backend'], search: 'websocket realtime', words: ['live', 'realtime', 'real-time', 'real time', 'tracking', 'tracker', 'notifications', 'alerts', 'scores'], job: 'Owns what changes by the second (updates, notifications and reconnecting).' },
+  { id: 'speech', title: 'Speech', base: ['ai'], search: 'speech to text', words: ['voice', 'speech', 'transcribe', 'transcription', 'recordings', 'lecture', 'lectures', 'podcast', 'audio', 'call', 'calls'], job: 'Owns sound (recordings, turning speech into text, and long files).' },
+  { id: 'assistant', title: 'Assistant', base: ['ai'], search: 'chatbot rag', words: ['chatbot', 'assistant', 'copilot', 'rag', 'tutor', 'agent', 'agents'], job: 'Owns the answers (what it may use, how it cites, and when it says it does not know).' },
   { id: 'matcher', title: 'Matcher', base: ['ai'], search: 'recommendations', words: ['recommend', 'recommends', 'recommendation', 'recommendations', 'matching', 'match', 'personalized', 'personalised'], job: 'Owns who or what fits together, and why.' },
 ];
 
@@ -64,22 +64,26 @@ export const BASES = ['frontend', 'mobile', 'backend', 'ai', 'tester', 'shipper'
 export const MOST_MEMBERS = 6;
 const MEMBER = /^\s*[-*]\s+@([a-z][a-z-]{1,23})\s+\((\w+)\)\s+([A-Za-z0-9][A-Za-z0-9 &+-]{1,17}):\s+([\x20-\x7E]{8,300})$/;
 
+const tidy = (row) => row.replace(/[*`]{1,2}(?=\S)|(?<=\S)[*`]{1,2}/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '').replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\u2026/g, '...').normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+
 /**
  * Reads the crew that the lead wants, from crew/crew.md. It comes from a model,
  * so only complete lines of plain letters count, and all of it or nothing.
  */
 export function parseCrew(text) {
-  const rows = String(text).replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/).filter((l) => /^\s*[-*]\s+@/.test(l));
+  const rows = String(text).replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/).filter((l) => /^\s*[-*]\s+[*`]*@/.test(l));
   if (!rows.length) return { members: [], problem: null };
   const members = [];
   for (const row of rows) {
-    const m = row.trimEnd().match(MEMBER);
+    // Models like fancy quotes, long dashes and bold. The words are what counts.
+    const [start, ...rest] = tidy(row).split(/:\s/);
+    const m = `${start}: ${rest.join(', ').replace(/[^\x20-\x7E]+/g, '')}`.trimEnd().match(MEMBER);
     if (!m) return { members: [], problem: `this line does not fit the format: ${row.trim().slice(0, 80)}` };
     const [, id, base, title, job] = m;
     if (!BASES.includes(base)) return { members: [], problem: `@${id} has an unknown kind of work: ${base}` };
     if (id === 'lead') continue;
     if (members.some((x) => x.id === id)) return { members: [], problem: `@${id} is there twice` };
-    members.push({ id, base, title: title.trim(), job: job.trim().replace(/[<>`#]/g, '').replace(/:\s/g, ', ') });
+    members.push({ id, base, title: title.trim(), job: job.trim().replace(/[<>#]/g, '').replace(/\s+/g, ' ') });
   }
   if (members.length > MOST_MEMBERS) return { members: [], problem: `it has ${members.length} members, and ${MOST_MEMBERS} is the most` };
   return { members, problem: null };

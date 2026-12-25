@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CARD_FILE, cardSkills, makeCard, openCard } from './card.js';
 import { activeFiles, trust } from './crew/record.js';
-import { ConflictError, crewFiles, planCrew, writeCrew } from './draft.js';
+import { ConflictError, crewFiles, crewText, planCrew, writeCrew } from './draft.js';
 import { nameCrew } from './names.js';
 import { dropMembers } from './crew/shape.js';
 import { checkSkill } from './safety.js';
@@ -45,6 +45,8 @@ export async function draftCrew(dir, spec, picks, { force = false, model = null,
   if (force) await dropMembers(dir, crew.map((r) => r.id));
   const written = await writeCrew(dir, files, { force });
   await writeFile(cardPath, card);
+  // The list of the crew before would bring its members back at the next plan.
+  if (force) await writeFile(path.join(dir, 'crew/crew.md'), crewText(crew));
   // A folder that already had hooks or servers in it gets a question first.
   if (!active.length) await trust(dir);
   return { crew, written: [...written, CARD_FILE] };

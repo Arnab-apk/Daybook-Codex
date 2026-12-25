@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { readMembers } from '../src/crew/shape.js';
+import { readMembers, shapeCrew } from '../src/crew/shape.js';
 import { planCrew } from '../src/draft.js';
 import { draftCrew } from '../src/flow.js';
 import { nameCrew, parseCrew, subjectOf, topicsOf } from '../src/names.js';
@@ -32,6 +32,8 @@ test('every name can be used in the task list and in a file name', () => {
     const spec = buildSpec(idea);
     const crew = nameCrew(planCrew(spec, []), spec);
     assert.equal(new Set(crew.map((r) => r.id)).size, crew.length, idea);
+    // A colon in there would make the header of the agent file invalid.
+    for (const r of crew) assert.doesNotMatch(r.job, /:|#/);
     for (const r of crew) assert.match(`${r.id} ${r.title}`, /^[a-z][a-z-]{1,23} [\w -]{2,18}$/, idea);
   }
 });
@@ -39,7 +41,9 @@ test('every name can be used in the task list and in a file name', () => {
 test('the list of the lead is read strictly: all of it, or nothing', () => {
   const ok = parseCrew('# Crew\n<!-- - @old (backend) Old: not this one -->\n- @live-map (frontend) Live Map: Shows where every bus is.\n* @gate (backend) Gate: Lets people in. Uses: codes # and `ticks`');
   assert.deepEqual(ok.members.map((m) => [m.id, m.base, m.title]), [['live-map', 'frontend', 'Live Map'], ['gate', 'backend', 'Gate']]);
-  assert.equal(ok.members[1].job, 'Lets people in. Uses, codes  and ticks', 'safe inside a file header');
+  assert.equal(ok.members[1].job, 'Lets people in. Uses, codes and ticks', 'safe inside a file header');
+  const fancy = parseCrew('- **@cafe-map** (frontend) Café Map: Shows “every” café — with prices… and 🙂 faces');
+  assert.deepEqual(fancy.members, [{ id: 'cafe-map', base: 'frontend', title: 'Cafe Map', job: 'Shows every cafe, with prices... and faces' }]);
   for (const bad of ['- @x (boss) Boss: Tells everyone what to do.', '- @a-b (backend) A: Job is here now.\n- @a-b (backend) B: Job is here now.', '- @Live Map: x', '- @a-b (backend) Name\u202e: Something here.', Array.from({ length: 7 }, (_, i) => `- @m${'abcdefg'[i]} (backend) M${i}x: Does something here.`).join('\n')]) {
     assert.deepEqual(parseCrew(bad).members, [], bad);
     assert.ok(parseCrew(bad).problem, bad);
@@ -107,5 +111,7 @@ test('a new crew in the same folder replaces the one from before', async (t) => 
   await writeFile(path.join(dir, '.claude/agents/crew-mine.md'), '---\nname: crew-mine\ndescription: Mine\n---\nHello');
   await assert.rejects(draftCrew(dir, buildSpec('chat app for clubs'), []), /already here/);
   await draftCrew(dir, buildSpec('chat app for clubs'), [], { force: true });
+  assert.match(await readFile(path.join(dir, 'crew/crew.md'), 'utf8'), /^- @chat \(frontend\) Chat: /m);
+  assert.deepEqual((await shapeCrew(dir)).joined, [], 'the list and the agents say the same');
   assert.deepEqual((await readMembers(dir)).map((m) => m.id), ['chat-data', 'chat', 'mine', 'shipper', 'tester']);
 });

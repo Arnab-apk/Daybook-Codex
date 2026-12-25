@@ -6,6 +6,7 @@ import { mergeUsage } from './usage.js';
 // Knows nothing about screens. The control room draws whatever this says.
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { crewText, ROLES } from '../draft.js';
 import { HARNESSES, installed, isHarness, runTurn, sortLevels } from '../harness/index.js';
@@ -550,7 +551,8 @@ export class Engine extends EventEmitter {
       return a && (a.turns || a.task || a.ask || a.copy || a.queue.length || a.status !== 'idle');
     };
     // Who still has work on the list stays, whatever the lead forgot.
-    const { tasks } = parseBoard(readFileSync(this.boardFile, 'utf8'));
+    this.readBoard();
+    const { tasks } = this;
     const got = await shapeCrew(this.dir, { free: (id) => !busy(id) && !tasks.some((t) => t.owner === id) }).catch((error) => ({ problem: error.message }));
     if (got.problem) return this.log(this.agent(LEAD), 'text', `The crew stays as it is, because ${got.problem}`);
     const lead = this.agent(LEAD);
@@ -1113,8 +1115,9 @@ export class Engine extends EventEmitter {
       this.log(agent, 'you', `Not allowed: ${agent.ask.text}`);
       return this.resume(agent, `The user said no to this: ${agent.ask.text}. Find another way, and end with your DONE or NEEDS YOU line.`);
     }
+    const failed = agent.task && agent.ask.kind === 'check';
     const kept = agent.copy ? await this.shelve(agent) : null;
-    if (agent.task && agent.ask.kind === 'check') this.score(agent, 'lost');
+    if (failed) this.score(agent, 'lost');
     this.log(agent, 'you', 'Dropped this task.');
     if (agent.task) this.mark(agent.task, 'todo');
     Object.assign(agent, { status: 'idle', task: null, ask: null, session: null, handover: '' });

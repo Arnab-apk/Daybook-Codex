@@ -425,6 +425,7 @@ export async function main(argv) {
   }
   const { values: flags, positionals } = parsed;
   if (flags.agent && !isHarness(flags.agent)) throw new UsageError(`--agent must be one of: ${Object.keys(HARNESSES).join(', ')}`);
+  if (flags.agent && !RUNNERS[flags.agent] && positionals[0] === 'tryout') throw new UsageError(`Tryouts run on ${Object.keys(RUNNERS).join(' or ')}. ${HARNESSES[flags.agent].title} can run the crew: crewdraft open --agent ${flags.agent}`);
   if (flags.effort !== undefined && !/^[a-z]{2,12}$/.test(flags.effort)) throw new UsageError('--effort needs a level like low, medium or high, or auto.');
   if (!MODES.includes(flags.mode)) throw new UsageError('Choose --mode ' + MODES.join(', '));
   for (const key of ['eco-claude', 'eco-codex']) {

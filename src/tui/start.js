@@ -52,7 +52,10 @@ async function createCrew(app, options, idea) {
     if (!line) return null;
     const { spec, slots } = line;
     // The one the crew will run on comes first. Tab switches to the other.
-    const first = options.testOn ?? 'claude';
+    const able = installed().filter((id) => RUNNERS[id]);
+    const first = able.length && !able.includes(options.testOn) ? able[0] : (options.testOn ?? 'claude');
+    // With only OpenCode there is nobody to run a tryout, so the best match plays.
+    if (!able.length && installed().length) line.tryouts = false;
     const choices = (line.tryouts ? [first, ...installed().filter((id) => id !== first && RUNNERS[id])] : []).map((harness) => {
       const heats = planHeats(slots, tasks, harness).filter((h) => !options.only || options.only.includes(h.need));
       const runner = RUNNERS[harness];
