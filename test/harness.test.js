@@ -146,7 +146,7 @@ test('at the limit, the agent moves to the other harness and carries on with a h
   await engine.start('T1');
   engine.toggleAuto();
   assert.equal(engine.agent('backend').ask.kind, 'limit');
-  assert.match(engine.agent('backend').ask.text, /^Codex is out of usage\. It resets at \d\d:\d\d\.$/);
+  assert.match(engine.agent('backend').ask.text, /^Codex is out of usage\. It resets at (\w+ )?\d\d:\d\d\.$/);
   assert.equal(status('T2'), 'todo', 'nobody else starts on Codex');
   assert.match(engine.notice.text, /Press x on Frontend to use Claude Code/);
   assert.equal(engine.auto, true);

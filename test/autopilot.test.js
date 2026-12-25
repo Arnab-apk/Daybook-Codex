@@ -49,7 +49,7 @@ test('nothing new starts below the level you keep, what runs is finished, and it
   engine.toggleAuto();
   await until(() => status('T1') === 'done');
   await says(engine, /15% left/);
-  assert.match(engine.notice.text, /^Paused: Claude Code has 15% left of its 5-hour limit and you keep 20%\. It resets at \d\d:\d\d\. Press l to change that\./);
+  assert.match(engine.notice.text, /^Paused: Claude Code has 15% left of its 5-hour limit and you keep 20%\. It resets at (\w+ )?\d\d:\d\d\. Press l to change that\./);
   assert.deepEqual([turns.length, engine.auto], [1, true]);
   state.used = { claude: [0, 10] };
   engine.refresh();
