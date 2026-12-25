@@ -59,6 +59,8 @@ ${bold('Crew')}
   --mode <name>       balanced (default), eco, adaptive or performance
   --eco-claude <m>    Optional Claude model for new eco tasks
   --eco-codex <m>     Optional Codex model for new eco tasks
+  --isolate            Give each task its own copy of the project, so agents and
+                       you never edit the same files. --no-isolate stops it
   --crew-model <m>     Model for the crew. Default: the one it picks itself
   --permission <mode>  auto (risky steps are reviewed first), acceptEdits (you
                        are asked about them) or manual (you are asked about
@@ -92,6 +94,7 @@ const OPTIONS = {
   'eco-claude': { type: 'string' },
   'eco-codex': { type: 'string' },
   agent: { type: 'string' },
+  isolate: { type: 'boolean' },
   'crew-model': { type: 'string' },
   permission: { type: 'string', default: 'auto' },
   plain: { type: 'boolean', default: false },
@@ -364,7 +367,7 @@ async function appCommand(command, idea, flags) {
   const options = {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, budget, parallel, model,
-    mode: flags.mode, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
+    mode: flags.mode, isolate: flags.isolate, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
     harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };

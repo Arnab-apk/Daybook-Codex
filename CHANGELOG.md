@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Own copies: with `i` or `--isolate`, each task works in a detached git worktree in the cache. Results come in when the task is done, and never replace what you changed in the meantime
+- Dropped and undone changes can be brought back with `u`
+- Undo now also works for files that are not UTF-8, and sees folders like `build/` when your own git keeps files in them
+- A task that was cut off by a crash waits for you, instead of being lost
+
 ## 0.2.1
 
 - Added a guided example, installation options and links to the demo and screenshots on npm.

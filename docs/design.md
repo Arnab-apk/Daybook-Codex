@@ -119,6 +119,29 @@ project. A change is the difference between the two. When agents work at the
 same time, a file belongs to the one that said it edited it. A file nobody
 mentioned, such as one written by a command, is shown with "maybe someone else".
 
+### Own copies
+
+Off by default. When on, a task works in a detached worktree of that same
+hidden git folder, made from a picture of the project at that moment. We did not
+use the project's own git for it: that needs a commit first, leaves out unsaved
+work, and an agent could move your branches from there.
+
+- **Bringing work back** compares three pictures: the project when the copy was
+  made, the project now, and the copy. The result is worked out in git's object
+  store, and only then written, as one patch from the project now to the result.
+  Git checks every file against that patch first. If you save a file at that
+  moment, it does not fit, nothing is written, and we look again.
+- **A clash** (the same lines, a file both made, one side deleted it, or not text)
+  writes nothing. With your yes, the newest project is merged into the copy, with
+  marks, and the agent sorts it out there. Marks cannot reach the project.
+- **Nothing is lost quietly.** The copy is written down before the first turn. It
+  is removed only after its work is in the project or in the list of changes.
+- **The copy's `.git` file is never followed.** We name both folders on every
+  command, because an agent could have replaced it.
+- `crew/decisions.md` keeps the lines of both sides, since every agent adds to it.
+- The lead plans in the project, because the task list is shared. A session belongs
+  to its folder, so it ends when the copy goes. The next one gets notes.
+
 ### Budget
 
 Each run has its own cap, and a new run starts only if its full cap still fits

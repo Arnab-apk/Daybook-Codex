@@ -51,7 +51,7 @@ export class Changes {
     if (!this.change) return;
     if (this.sure) {
       this.sure = false;
-      if (key.name === 'y') await this.engine.undo(this.change);
+      if (key.name === 'y') await (this.change.undone ? this.engine.redo(this.change) : this.engine.undo(this.change));
       return this.app.redraw();
     }
     switch (key.name) {
@@ -63,7 +63,7 @@ export class Changes {
       case 'page-down': case ' ': this.scroll += 10; break;
       case 'wheel-up': this.scroll -= 3; break;
       case 'wheel-down': this.scroll += 3; break;
-      case 'u': this.sure = !this.change.undone; break;
+      case 'u': this.sure = true; break;
       default:
     }
   }
@@ -115,10 +115,11 @@ export class Changes {
       if (this.lines.length > room) canvas.text(W - 8, H - 2, `${Math.round((100 * (this.scroll + room)) / this.lines.length)}%`.padStart(5), { fg: C.mist });
     }
     if (this.sure) {
-      canvas.text(3, H - 2, `Take back ${files.length === 1 ? 'this file' : `all ${files.length} files`}, as they were before ${change.title} began?`, { fg: C.amber, bold: true }, W - 14);
-      return drawKeys(canvas, H - 1, [['y', 'yes, undo'], ['n', 'no']], 1, this.app);
+      const what = files.length === 1 ? 'this file' : `all ${files.length} files`;
+      canvas.text(3, H - 2, change.undone ? `Put ${what} back into your project? What you changed since stays.` : `Take back ${what}, as they were before ${change.title} began?`, { fg: C.amber, bold: true }, W - 14);
+      return drawKeys(canvas, H - 1, [['y', change.undone ? 'yes, bring back' : 'yes, undo'], ['n', 'no']], 1, this.app);
     }
     if (engine.notice && Date.now() - engine.notice.at < 8000) canvas.text(3, H - 2, engine.notice.text, { fg: C.amber }, W - 14);
-    drawKeys(canvas, H - 1, [files.length > 1 && ['↑↓', 'file'], engine.changes.length > 1 && ['←→', 'other changes'], this.lines?.length > room && ['Space', 'scroll'], !change.undone && ['u', 'undo'], ['Esc', 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [files.length > 1 && ['↑↓', 'file'], engine.changes.length > 1 && ['←→', 'other changes'], this.lines?.length > room && ['Space', 'scroll'], ['u', change.undone ? 'bring back' : 'undo'], ['Esc', 'back']], 1, this.app);
   }
 }

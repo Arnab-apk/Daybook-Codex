@@ -49,6 +49,8 @@ const ANSWERS = {
   failed: { title: 'ran into a problem', keys: [['y', 'try again'], ['x', 'use the other one'], ['m', 'say something'], ['n', 'drop the task']] },
   stopped: { title: 'was stopped', keys: [['y', 'carry on'], ['m', 'say something'], ['n', 'drop the task']] },
   limit: { title: 'is out of usage', keys: [['x', 'switch and carry on'], ['y', 'try again'], ['n', 'drop the task']] },
+  clash: { title: 'is done, but the project changed too', keys: [['y', 'let it merge both'], ['o', 'open its session'], ['n', 'drop its work']] },
+  handin: { title: 'could not hand in its work', keys: [['y', 'try again'], ['n', 'drop its work']] },
   signin: { title: 'needs you to sign in', keys: [['c', 'connect'], ['x', 'use the other one'], ['n', 'drop the task']] },
 };
 
@@ -178,6 +180,7 @@ export class Room {
       case 't': this.app.open(new Tokens(engine)); break;
       case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
       case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
+      case 'i': this.coach ? engine.say('In a real crew this gives each task its own copy of the project.') : engine.toggleIsolate(); break;
       case '+': case '=': engine.changeBudget(1, agent); break;
       case '-': engine.changeBudget(-1, agent); break;
       case '?': case 'h': this.app.open(new Help()); break;
@@ -219,7 +222,7 @@ export class Room {
     if (this.coach) return engine.say(`In a real crew this opens the full ${title} session.`);
     if (agent.status === 'working') return engine.say(`${agent.title} is busy. Press s to stop it first.`);
     if (!agent.session) return engine.say(`${agent.title} has no session yet.`);
-    const error = await this.app.term.lend(() => openSession(engine.dir, agent));
+    const error = await this.app.term.lend(() => openSession(engine.place(agent), agent));
     engine.say(error ?? `Back from ${agent.title}'s session.`);
     engine.refresh();
   }
@@ -296,6 +299,11 @@ export class Room {
       right -= 4;
       canvas.text(right, 0, ' auto ', { fg: 0x14161c, bg: C.pitch, bold: true });
       right -= 2;
+    }
+    if (engine.isolate) {
+      right -= 8;
+      canvas.text(right, 0, ' copies ', { fg: C.sky });
+      right -= 1;
     }
     canvas.text(12, 0, this.name, { fg: C.mist }, right - 12);
   }
@@ -410,7 +418,7 @@ export class Room {
     let top = y + 1;
     if (h > 8) {
       const spent = [agent.cost && engine.meters.usd.show(agent.cost), agent.tokens && `${engine.meters.tokens.show(agent.tokens)} tokens`].filter(Boolean).join(', ');
-      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${spent ? `, ${spent} so far` : ''}`, { fg: C.mist }, w);
+      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${spent ? `, ${spent} so far` : ''}${agent.copy ? ', in its own copy' : ''}`, { fg: C.mist }, w);
       top += 2;
     }
     let bottom = y + h;

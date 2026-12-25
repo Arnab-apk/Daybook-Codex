@@ -136,6 +136,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | **Set up** | |
 | `x` | Choose Claude Code or Codex, and the model |
 | `c` | Connect your accounts |
+| `i` | Give each new task its own copy of the project, or stop that |
 | `+` `-` | Raise or lower the spending limit |
 | `?` `q` | All keys, or quit |
 
@@ -164,9 +165,20 @@ The agent stops and says when the limit resets. You can:
 
 ### Check or undo what an agent did
 
-Press `v`. Choose a file with `↑` `↓` and go to older changes with `←`. `u` takes the whole change back and puts the task on the list again. Your own git history is never touched.
+Press `v`. Choose a file with `↑` `↓` and go to older changes with `←`. `u` takes the whole change back and puts the task on the list again. Press `u` on an undone change to bring it back. Your own git history is never touched.
 
 <img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/changes.png" alt="The changes screen: files an agent changed, with the lines it added and removed">
+
+### Keep agents out of each other's way
+
+Press `i` in the control room, or start with `crewdraft open --isolate`. From then on each new task works in its own copy of the project. CrewDraft remembers the choice for this crew.
+
+- Nobody sees the work until the task is done. Then it is put into your project.
+- What you or another agent changed in the meantime is kept. If both changed the same lines, your project is not touched. The agent has a `?` and you choose: `y` lets it merge both in its copy, `n` drops its work.
+- If a task fails, is stopped or CrewDraft closes, the unfinished work stays in the copy. Dropped work stays in the list under `v`, and `u` brings it back.
+- A copy starts from your files as they are now, saved in git or not. Files that git ignores, such as `.env` and `node_modules`, are not copied in and not brought back, so agents may have to install packages first.
+
+A copy is a detached git worktree of CrewDraft's own history folder in the cache. Your project gets no branches, no commits and no worktrees, and it does not need git itself.
 
 ### Change my mind while it works
 
@@ -258,6 +270,7 @@ crewdraft accounts                                          # connect, and see w
 | `--only <jobs>` | Test only these, like `ui,api` | all |
 | `--rounds <n>` | Runs per skill, 4 to 20. More is surer | 5 |
 | `--mode <name>` | Crew budget mode | `balanced` |
+| `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
 | `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
 | `--budget <usd>` | Spending limit | 5 |
 | `--model <name>` | Model for the tryouts | `sonnet` |
@@ -331,7 +344,7 @@ No scanner catches everything. Read what you install.
 ## Current limits
 
 - Only Claude Code and Codex.
-- Agents share one folder. Tasks are planned so they do not touch the same files, but nothing enforces it.
+- Agents share one folder unless you turn on own copies with `i`. Even then, two results can fit together line by line and still not work together, so check the project as a whole.
 - No public results table yet. Yours stay on your computer.
 - Agents stop when you quit. They do not run in the background.
 
