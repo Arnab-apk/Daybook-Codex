@@ -13,6 +13,8 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 
 <p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/crewdraft/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
 
+<p align="center"><a href="https://crewdraft.dev"><strong>crewdraft.dev</strong></a>: play the real app in your browser</p>
+
 <p align="center"><a href="#what-it-does">Features</a> · <a href="#install">Install</a> · <a href="#your-first-crew">First crew</a> · <a href="#the-control-room">Controls</a> · <a href="#see-token-usage">Token usage</a> · <a href="#all-options">CLI options</a> · <a href="#money">Costs</a> · <a href="#safety">Safety</a></p>
 
 ## What it does
