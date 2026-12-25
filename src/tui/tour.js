@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Engine, LEAD } from '../crew/engine.js';
 import { crewFiles, planCrew, writeCrew } from '../draft.js';
+import { nameCrew } from '../names.js';
 import { buildSpec } from '../spec.js';
 import { drawKeys } from './app.js';
 import { drawLogo, drawPlayer, LOGO_WIDTH, SPRITE } from './art.js';
@@ -28,8 +29,8 @@ const WORK = {
 };
 const DONE = { T1: 'tables are ready and checked', T3: 'booking a meal works from start to finish' };
 
-/** Same shape as runTurn, but it only pretends. */
-export function practiceTurn(dir, pace = 1) {
+/** Same shape as runTurn, but it only pretends. `names` says who does which kind of work. */
+export function practiceTurn(dir, pace = 1, names = {}) {
   const cost = {};
   return async (prompt, { harness, role, session, signal, onEvent }) => {
     const id = role === null ? 'plan' : (prompt.match(/Do task (T\d+)/)?.[1] ?? session);
@@ -48,7 +49,7 @@ export function practiceTurn(dir, pace = 1) {
       const file = path.join(dir, 'crew/tasks.md');
       // Below the comment that explains the format. Planning again starts over.
       const [intro] = (await readFile(file, 'utf8')).split(/(?<=-->)/);
-      await writeFile(file, `${intro}\n\n${PLAN}\n`);
+      await writeFile(file, `${intro}\n\n${PLAN.replace(/@([a-z]+)/g, (_, base) => `@${names[base] ?? base}`)}\n`);
       return end({ kind: 'done', text: 'planned 4 tasks' });
     }
     if (id === 'T2' && !session) return end({ kind: 'question', text: 'What colour should the main button be?' });
@@ -69,15 +70,15 @@ const practiceLook = async (id) => ({
 const who = (engine, kind) => engine.agents.findIndex((a) => a.ask?.kind === kind);
 
 const STEPS = [
-  { say: 'This is your crew. Each one is an AI agent with its own job, run by Claude Code or Codex.', keys: [['→', 'look at the next one']], done: (s) => s.selected },
+  { say: 'This is your crew, with names that fit the idea. Each one is an AI agent with its own job.', keys: [['→', 'look at the next one']], done: (s) => s.selected },
   { say: 'The lead plans the work. Tell it what the first version must do, or just press Enter twice.', keys: [['p', 'make a plan']], done: ({ engine }) => engine.tasks.length > 0 && engine.agent(LEAD).status === 'idle', busy: ({ engine }) => engine.working.length > 0 && 'The lead is planning. Its steps show up on the right.' },
   { say: 'There is the plan. Each task has an owner, and some wait for others.', keys: [['a', 'start everything that is ready']], done: ({ engine }) => engine.auto || engine.working.length > 0 },
-  { say: 'The clocks show who is working. If one gets stuck, it calls you and the others keep going.', keys: [], done: ({ engine }) => who(engine, 'question') >= 0 },
-  { say: 'Frontend needs you. It has a question.', keys: [['m', 'type an answer'], ['Enter', 'send it']], focus: 'question', done: ({ engine }) => who(engine, 'question') < 0 && engine.agent('frontend').turns > 0 },
+  { say: 'The clocks show who is working. If one gets stuck, it calls you and the others keep going.', keys: [], done: (s) => Boolean(s.asked = s.engine.agents[who(s.engine, 'question')]) },
+  { say: ({ asked }) => `${asked.title} needs you. It has a question.`, keys: [['m', 'type an answer'], ['Enter', 'send it']], focus: 'question', done: ({ engine }) => who(engine, 'question') < 0 },
   { say: 'Answered, and it carries on where it stopped.', keys: [], done: ({ engine }) => who(engine, 'permission') >= 0 },
   { say: 'Shipper wants to run a command. Agents ask first when something could matter. Read it, then decide.', keys: [['y', 'allow exactly this'], ['n', 'refuse']], focus: 'permission', done: ({ engine }) => who(engine, 'permission') < 0 },
   { say: 'You are in charge. The top right shows what it used, and the crew stops at your limit.', keys: [], done: ({ engine }) => engine.tasks.every((t) => t.status === 'done') },
-  { say: 'That is all of it! x switches an agent between Claude and Codex, v shows and undoes what it changed, ? lists every key.', keys: [['Enter', 'build your own idea']], last: true },
+  { say: 'That is all of it! x chooses the tool and the model, w ranks the skills, v undoes changes, and / lists every command.', keys: [['Enter', 'build your own idea']], last: true },
 ];
 
 export class Coach {
@@ -107,7 +108,7 @@ export class Coach {
     }
     const W = canvas.width;
     const { say, keys, busy } = this.step;
-    const text = busy?.(this) || say;
+    const text = busy?.(this) || (typeof say === 'function' ? say(this) : say);
     const lines = wrap(text, W - 14).slice(0, 2);
     canvas.fill(0, y, W, 3, 0x2a2410);
     const bg = 0x2a2410;
@@ -131,9 +132,11 @@ export async function runTour(app, { pace = 1 } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'crewdraft-tour-'));
   const spec = buildSpec('meal booking for a hostel');
   try {
-    await writeCrew(dir, crewFiles(spec, planCrew(spec, []), []));
-    const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, pace), look: practiceLook, history: false, harness: 'claude' }).load();
-    for (const a of engine.agents) Object.assign(a, ['backend', 'shipper'].includes(a.id) ? { harness: 'codex', usedModel: 'gpt-6.2-sol' } : { usedModel: 'claude-sonnet-5-6' });
+    const crew = nameCrew(planCrew(spec, []), spec);
+    await writeCrew(dir, crewFiles(spec, crew, []));
+    const names = Object.fromEntries(crew.map((r) => [r.base, r.id]));
+    const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, pace, names), look: practiceLook, history: false, harness: 'claude' }).load();
+    for (const a of engine.agents) Object.assign(a, ['backend', 'shipper'].includes(a.base) ? { harness: 'codex', usedModel: 'gpt-6.2-sol' } : { usedModel: 'claude-sonnet-5-6' });
     const room = new Room(engine, { name: 'practice crew, nothing here costs money', coach: new Coach(engine) });
     const result = await app.open(room);
     await engine.close();

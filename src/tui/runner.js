@@ -156,7 +156,7 @@ export class Runner {
       q = canvas.text(q, row, on ? ` ${word} ` : word, on ? { fg: 0x14161c, bg: C.amber, bold: true } : { fg: C.grey }) + (on ? 1 : 2);
       this.app?.area?.(from, row, q - from - 1, 1, () => (this.effort = level));
     }
-    const about = levels.length === 1 ? (this.limits?.looking ? 'Asking what this model can do.' : 'This model has no levels to choose from.') : this.effort === 'auto' ? `Low for easy tasks, high for hard ones, and one up after a failed check.${this.engine.checks?.length ? '' : ' Works best with a check, press k.'}` : this.effort ? 'Higher thinks longer. It uses more of your limit.' : `What ${HARNESSES[this.harness].title} uses by itself.`;
+    const about = levels.length === 1 ? (this.limits?.looking ? 'Asking what this model can do.' : 'This model has no levels to choose from.') : this.effort === 'auto' ? (this.engine.checks?.length ? 'Low for easy tasks, high for hard ones, and one up after a failed check.' : 'Low for easy tasks, high for hard ones, one up after a failed check. Set one with k.') : this.effort ? 'Higher thinks longer. It uses more of your limit.' : `What ${HARNESSES[this.harness].title} uses by itself.`;
     canvas.text(x, row + 1, about, { fg: C.grey }, w);
     const missing = this.limits?.installed === false;
     canvas.text(x, H - 2, missing ? HARNESSES[this.harness].install : this.harness !== this.agent.harness && this.agent.session ? 'It starts a new session and gets a summary of what was done so far.' : '', { fg: missing ? C.coral : C.grey }, w);

@@ -563,7 +563,7 @@ test('a command that does not fit on screen cannot be approved', async (t) => {
 test('the tour can be finished by following it', async (t) => {
   const { app, type, until } = openApp(t);
   const tour = runTour(app, { pace: 0.02 });
-  for (const [see, press] of [['This is your crew', '\x1b[C'], ['The lead plans the work', 'p'], ['What must the first', '\r'], ['There is the plan', 'a'], ['Frontend needs you. It has', 'm'], ['Say something to Frontend', 'blue\r'], ['Shipper wants to run a command', 'y'], ['That is all of it!', '\r']]) {
+  for (const [see, press] of [['This is your crew', '\x1b[C'], ['The lead plans the work', 'p'], ['What must the first', '\r'], ['There is the plan', 'a'], ['Meal Screens needs you. It has', 'm'], ['Say something to Meal Screens', 'blue\r'], ['Shipper wants to run a command', 'y'], ['That is all of it!', '\r']]) {
     await until(see);
     if (press === 'y') await new Promise((r) => setTimeout(r, 450));
     type(press);
