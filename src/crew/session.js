@@ -2,6 +2,7 @@
 // or to sign in.
 import { spawn } from 'node:child_process';
 import { HARNESSES } from '../harness/index.js';
+import { line } from '../harness/process.js';
 
 /** Resolves with an error message, or null when all went well. */
 function lend(harness, args, cwd) {
@@ -12,7 +13,7 @@ function lend(harness, args, cwd) {
     // Ctrl+C belongs to the other program while it is open, not to us.
     const ignore = () => {};
     process.on('SIGINT', ignore);
-    const child = spawn(program.file, [...program.before, ...args], { cwd, shell: program.shell, stdio: 'inherit' });
+    const child = spawn(...line(program, args), { cwd, shell: program.shell, stdio: 'inherit' });
     const end = (message) => {
       process.off('SIGINT', ignore);
       resolve(message);

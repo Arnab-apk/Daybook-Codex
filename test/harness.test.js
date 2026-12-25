@@ -9,6 +9,7 @@ import { crewFiles, planCrew, writeCrew } from '../src/draft.js';
 import * as claude from '../src/harness/claude.js';
 import * as codex from '../src/harness/codex.js';
 import { modelName } from '../src/harness/index.js';
+import { line } from '../src/harness/process.js';
 import { buildSpec } from '../src/spec.js';
 
 const helper = (name) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url));
@@ -246,6 +247,13 @@ test('plan, limits and models come from each program itself', async (t) => {
   const none = await claude.look();
   assert.equal(none.installed, true);
   assert.deepEqual(none.windows, [], 'nothing made up when it does not say');
+});
+
+test('on Windows the command line is one safe piece', () => {
+  const cmd = { file: '"C:\\npm\\codex.cmd"', before: [], shell: true };
+  assert.deepEqual(line(cmd, ['resume', 'a-1']), ['"C:\\npm\\codex.cmd" resume a-1', []]);
+  assert.deepEqual(line(cmd, ['--allowedTools', 'Bash(npm test) & calc "x"']), ['"C:\\npm\\codex.cmd" --allowedTools "Bash(npm test) & calc x"', []]);
+  assert.deepEqual(line({ file: 'claude', before: ['x.mjs'], shell: false }, ['a b']), ['claude', ['x.mjs', 'a b']]);
 });
 
 test('names, numbers and times people can read', () => {

@@ -40,12 +40,18 @@ process.on('exit', () => {
   for (const child of running) stopProgram(child);
 });
 
-/** Starts a program found with `find`. Prompts never go through here, only our own flags. */
-export function start({ file, before, shell }, args, { cwd, stdio = ['pipe', 'pipe', 'pipe'], env } = {}) {
+/**
+ * What to hand to `spawn`. With a shell it is one line, so the arguments are
+ * quoted here. Prompts never go through here, only our own flags and rules.
+ */
+export function line({ file, before, shell }, args) {
   const list = [...before, ...args];
-  // With a shell, Node joins the arguments itself, so they are quoted here.
-  const safe = shell ? list.map((a) => (/^[\w./:=,-]+$/.test(a) ? a : `"${a.replaceAll('"', '')}"`)) : list;
-  const child = spawn(file, safe, { cwd, shell, stdio, env, windowsHide: true });
+  return shell ? [[file, ...list.map((a) => (/^[\w./:=,-]+$/.test(a) ? a : `"${a.replaceAll('"', '')}"`))].join(' '), []] : [file, list];
+}
+
+/** Starts a program found with `find`. */
+export function start(program, args, { cwd, stdio = ['pipe', 'pipe', 'pipe'], env } = {}) {
+  const child = spawn(...line(program, args), { cwd, shell: program.shell, stdio, env, windowsHide: true });
   running.add(child);
   child.on('close', () => running.delete(child));
   child.on('error', () => running.delete(child));
