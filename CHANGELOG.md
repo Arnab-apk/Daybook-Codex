@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `w` shows the skills of the crew as a league table that moves with every finished task: passed at the first try, after a repair, or dropped. Give an agent another skill there in the middle of a project, from the catalog or from online. After three checked tasks, form also counts when CrewDraft suggests skills
 - Find more skills online while you look at the list. `o` asks skills.sh for the topics of your idea, in fixed words, and `/` searches for words of your own. Each one is pinned to a commit and checked, unsafe ones are left out, and nothing is used until you switch it on

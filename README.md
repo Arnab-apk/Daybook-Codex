@@ -21,10 +21,10 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
 | **Runs a crew** | Agents work through one task list, each with the skills that won |
-| [**Ranks skills while they work**](#see-which-skills-really-help) (next version) | A league table that moves with every finished task, and skills you can swap in the middle of a project |
-| [**Fits the crew to your project**](#change-who-is-in-the-crew) (next version) | Agents with names and jobs of their own, like Live Map or Payments, and the lead changes them while it plans |
-| [**Works with any provider**](#use-it-without-a-subscription) (next version) | Claude Code, Codex, or OpenCode with an NVIDIA, OpenRouter, Groq or Gemini key, a model on your own computer, or a free one |
-| [**Chooses how hard to think**](#save-tokens-without-losing-quality) (next version) | Each model's own levels, its speed on your computer, and `auto` that starts low and goes up when a check fails |
+| [**Ranks skills while they work**](#see-which-skills-really-help) (0.4.0) | A league table that moves with every finished task, and skills you can swap in the middle of a project |
+| [**Fits the crew to your project**](#change-who-is-in-the-crew) (0.4.0) | Agents with names and jobs of their own, like Live Map or Payments, and the lead changes them while it plans |
+| [**Works with any provider**](#use-it-without-a-subscription) (0.4.0) | Claude Code, Codex, or OpenCode with an NVIDIA, OpenRouter, Groq or Gemini key, a model on your own computer, or a free one |
+| [**Chooses how hard to think**](#save-tokens-without-losing-quality) (0.4.0) | Each model's own levels, its speed on your computer, and `auto` that starts low and goes up when a check fails |
 | **Shows usage** | Model, cost, tokens and what is left of your 5-hour and weekly limits |
 | **Lets you undo** | Read what each agent changed and take it back |
 | [**Runs your checks**](#make-sure-a-task-really-works) (0.3.0) | A task counts as done only when the commands you chose pass |
@@ -32,7 +32,7 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 | [**Saves plan for you**](#keep-some-of-my-plan-for-myself) (0.3.0) | Stops starting work below the level you choose, and goes on after the reset |
 | [**Tests skills on Codex**](#test-skills-on-codex) (0.3.0) | Compares them with plain Codex, with a limit in tokens |
 
-Features marked "0.3.0" need that version or newer, and "next version" is what comes after it. Check yours with `crewdraft --version`. If npm does not have it yet, [install the development version](#install).
+Features with a number need that version or newer. Check yours with `crewdraft --version`. If npm does not have it yet, [install the development version](#install).
 
 ## Install
 
