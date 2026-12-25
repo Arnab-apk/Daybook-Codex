@@ -1,6 +1,7 @@
 // Remembers what the project looked like around every turn, so you can read
 // what an agent changed and take it back. Uses a git folder of its own, outside
 // the project, so your own git history is never touched.
+import { parseIndex } from './index.js';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -68,9 +69,35 @@ export class History {
     }
   }
 
+  // One shared in-flight lookup per snapshot. A content, mode or path change
+  // gives a new tree id. Keep only the latest tree and a few small diff results.
+  index(tree) {
+    if (!/^[0-9a-f]{40,64}$/.test(tree)) return Promise.resolve([]);
+    if (this.latest?.tree === tree) return this.latest.result;
+    const result = this.git(['ls-tree', '-r', '-z', tree]).then(parseIndex).catch(() => {
+      if (this.latest?.tree === tree) this.latest = null;
+      return [];
+    });
+    this.latest = { tree, result };
+    return result;
+  }
+
   /** What differs between two snapshots: [{ path, status, add, del }]. */
   async files(from, to) {
     if (!from || !to || from === to) return [];
+    this.diffs ??= new Map();
+    const key = from + ':' + to;
+    if (!this.diffs.has(key)) {
+      if (this.diffs.size >= 8) this.diffs.delete(this.diffs.keys().next().value);
+      const job = this.compare(from, to);
+      this.diffs.set(key, job);
+      const evict = () => { if (this.diffs.get(key) === job) this.diffs.delete(key); };
+      job.then((rows) => { if (rows.length > 2000) evict(); }, evict);
+    }
+    return this.diffs.get(key);
+  }
+
+  async compare(from, to) {
     const range = ['--no-renames', '-z', from, to];
     const kinds = (await this.git(['diff-tree', '-r', '--name-status', ...range])).split('\0');
     const counts = (await this.git(['diff-tree', '-r', '--numstat', ...range])).split('\0').filter(Boolean);

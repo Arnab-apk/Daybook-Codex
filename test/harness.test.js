@@ -10,6 +10,7 @@ import * as claude from '../src/harness/claude.js';
 import * as codex from '../src/harness/codex.js';
 import { modelName } from '../src/harness/index.js';
 import { line } from '../src/harness/process.js';
+import { cli } from './helpers/cli.js';
 import { buildSpec } from '../src/spec.js';
 
 const helper = (name) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url));
@@ -61,6 +62,9 @@ test('tokens are counted once, also when a session goes on', async (t) => {
   await engine.message('frontend', 'blue');
   assert.equal(engine.tasks[0].status, 'done');
   assert.equal(engine.agent('frontend').tokens, 2000);
+  const result = await cli(['tokens', 'analyze', '--dir', engine.dir, '--json']);
+  const { total } = result.json();
+  assert.deepEqual([total.cached, total.fresh, total.measured], [4000, 2000, 2]);
   assert.equal(engine.meters.tokens.spent, 2000);
   assert.equal(engine.spent, 0, 'no made-up price');
 });
@@ -278,4 +282,12 @@ test('names, numbers and times people can read', () => {
   assert.deepEqual([0, 950, 1200, 310_400, 999_600, 1_260_000, 2_000_000].map(count), ['0', '950', '1k', '310k', '1M', '1.3M', '2M']);
   assert.match(clockTime(Date.now()), /^\d\d:\d\d$/);
   assert.match(clockTime(Date.now() + 3 * 86400_000), /^\w{3} \d\d:\d\d$/);
+});
+
+test('Claude extra usage is kept separate from the Codex budget and survives restart', async (t) => {
+  const { engine, again } = await crew(t, '- [ ] T1 @frontend Page', { harness: 'claude', history: false });
+  await engine.start('T1');
+  const restored = await again();
+  assert.equal(restored.agent('frontend').usage.claude.hitRate, 0.8);
+  assert.equal(restored.meters.tokens.spent, 0);
 });

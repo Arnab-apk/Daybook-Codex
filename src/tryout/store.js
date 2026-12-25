@@ -7,10 +7,10 @@ import { cacheDir } from '../skills.js';
 const KEEP_DAYS = 30;
 
 // Bump when tryouts change in a way that makes old results unfair to compare.
-const RULES = 1;
+const RULES = 2;
 
-function fileFor({ sha256, task, model }) {
-  const key = [RULES, sha256 ?? 'plain', task.id, task.version, model ?? 'default'].join('\n');
+function fileFor({ sha256, task, model, perRun }) {
+  const key = [RULES, sha256 ?? 'plain', task.id, task.version, perRun, model ?? 'default'].join('\n');
   return path.join(cacheDir(), 'results', `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.json`);
 }
 

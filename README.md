@@ -91,6 +91,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `m` | Send a message, also while it works |
 | `o` | Open its full Claude Code or Codex session, then come back |
 | **Look closer** | |
+| `t` | See fresh input, cache reads and writes, output and cache hit rates |
 | `v` | See what it changed, and undo it |
 | `←` `→` or `1` to `6` | Choose an agent |
 | `↑` `↓` | Choose a task |
@@ -158,6 +159,24 @@ Run `crewdraft` in your project, go through the steps, and type that folder when
 
 Commit `crew.json`. It pins every skill to an exact version. Anyone can then run `crewdraft use you/your-repo` and get the same crew.
 
+### See token usage
+
+Press `t` or run `crewdraft tokens analyze` (alias `crewdraft cache stats`). Add `--json` for the per-agent and per-harness counters. These cover completed crew turns since tracking began. Missing usage is excluded. The hit rate divides cache reads by total input, including new cache writes. It says nothing about the price of a token. Claude dollars and Codex fresh input plus output still have separate limits.
+
+### Hand off a task
+
+Switching tools automatically passes an extract of the current task, the last issue, file paths and recent steps. Each extract is limited to 1,600 characters and uses no model call. Run `crewdraft memory compact` to preview saved active tasks or `crewdraft memory export` for JSON on stdout. Review notes before sharing. They may contain private project details despite basic redaction. They do not carry approval grants or replace the original session.
+
+### Choose a crew budget mode
+
+Try `crewdraft open --mode adaptive --eco-claude haiku`. The default `balanced` keeps the existing turn limit. Choose `eco` to halve the cap and request focused reads and small diffs. When snapshots are available, up to five likely paths come from the Git tree. Choose `performance` to ask for edge cases and verification at the normal cap.
+
+`adaptive` looks at the task title, dependencies and remaining budget. It favors eco for docs or a low balance and performance for complex changes such as migrations. It can shrink the cap to use a remaining balance of at least a quarter turn. Running turns reserve their caps. Usage reports can arrive late, so a turn can overshoot.
+
+Set `--eco-claude` or `--eco-codex` to route new eco sessions to a model you have access to. A pinned model takes priority. These options apply when opening the crew. Provider caching and actual savings depend on your workload.
+
+Run `crewdraft tokens forecast --json` to estimate remaining turns from the last 20 positive spend samples for each harness. Estimates start after three samples and exclude in-flight spend.
+
 ## Without the app
 
 ```bash
@@ -183,6 +202,8 @@ crewdraft accounts                                          # connect, and see w
 | `--no-tryouts` | Pick by match only | |
 | `--only <jobs>` | Test only these, like `ui,api` | all |
 | `--rounds <n>` | Runs per skill, 4 to 20. More is surer | 5 |
+| `--mode <name>` | Crew budget mode | `balanced` |
+| `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
 | `--budget <usd>` | Spending limit | 5 |
 | `--model <name>` | Model for the tryouts | `sonnet` |
 | `--parallel <n>` | Tryout runs at the same time, 1 to 8 | 3 |

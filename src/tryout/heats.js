@@ -70,7 +70,7 @@ export async function runHeats(heats, { rounds = 5, budget = 5, perRun = 0.5, pa
   let saved = 0;
   for (const heat of heats) {
     for (const arm of heat.arms) {
-      arm.runs = (await savedRuns({ ...arm, task: heat.task, model })).slice(-rounds);
+      arm.runs = (await savedRuns({ ...arm, task: heat.task, model, perRun })).slice(-rounds);
       saved += arm.runs.length;
     }
   }
@@ -101,7 +101,7 @@ export async function runHeats(heats, { rounds = 5, budget = 5, perRun = 0.5, pa
           spent += run.cost;
           arm.runs.push(run);
           done++;
-          await saveRun({ ...arm, task: heat.task, model }, run);
+          await saveRun({ ...arm, task: heat.task, model, perRun }, run);
           onEvent({ type: 'done', heat, arm, run, spent, done, total });
         })
         .catch((error) => {
