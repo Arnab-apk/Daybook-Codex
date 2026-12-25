@@ -12,14 +12,13 @@ const TWO = '- [ ] T1 @backend Tables\n- [ ] T2 @frontend Page (after T1)';
 const HOUR = 3600_000;
 
 /** used: what each tool has used of its 5 hours and its week. Change it during a test. */
-async function pilot(t, tasks, script, { used, until = Date.now() + HOUR, signedIn = {}, ...options } = {}) {
+async function pilot(t, tasks, script, { used, signedIn = {}, ...options } = {}) {
   const env = { CREWDRAFT_AGENT: FAKE('nothing.mjs'), CREWDRAFT_CODEX: FAKE('nothing.mjs') };
   const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
   Object.assign(process.env, env);
   t.after(() => Object.entries(before).forEach(([k, v]) => (v === undefined ? delete process.env[k] : (process.env[k] = v))));
-  const state = { used, until, looks: 0 };
+  const state = { used, until: Date.now() + HOUR };
   const look = async (id) => {
-    state.looks++;
     const u = state.used[id];
     return u && { installed: true, signedIn: signedIn[id] ?? true, models: [], windows: u.map((n, i) => ({ name: ['5h', 'week'][i], used: n, until: i ? Date.now() + 90 * HOUR : state.until })) };
   };
@@ -27,6 +26,9 @@ async function pilot(t, tasks, script, { used, until = Date.now() + HOUR, signed
   await c.engine.survey({ force: true, only: ['claude', 'codex'] });
   return { ...c, state };
 }
+/** The 5-hour window is over, without waiting for it. */
+const reset = (engine) => (engine.limits.claude.windows[0].until = Date.now() - 1);
+const says = (engine, words) => until(() => words.test(engine.notice?.text));
 const until = async (check) => {
   for (let i = 0; i < 300; i++) {
     if (check()) return;
@@ -43,14 +45,16 @@ test('off by default: nothing changes at 99 percent', async (t) => {
 });
 
 test('nothing new starts below the level you keep, what runs is finished, and it goes on after the reset', async (t) => {
-  const { engine, turns, state, status } = await pilot(t, TWO, { backend: async () => void (state.used = { claude: [85, 10] }) }, { used: { claude: [70, 10] }, keep: 20, until: Date.now() + 1500 });
+  const { engine, turns, state, status } = await pilot(t, TWO, { backend: async () => void (state.used = { claude: [85, 10] }) }, { used: { claude: [70, 10] }, keep: 20 });
   engine.toggleAuto();
   await until(() => status('T1') === 'done');
-  await until(() => /15% left/.test(engine.notice.text));
+  await says(engine, /15% left/);
   assert.match(engine.notice.text, /^Paused: Claude Code has 15% left of its 5-hour limit and you keep 20%\. It resets at \d\d:\d\d\. Press l to change that\./);
   assert.deepEqual([turns.length, engine.auto], [1, true]);
   state.used = { claude: [0, 10] };
-  state.until = Date.now() + HOUR;
+  engine.refresh();
+  assert.equal(turns.length, 1, 'not before the reset');
+  reset(engine);
   for (let i = 0; i < 400 && status('T2') !== 'done'; i++) {
     engine.refresh();
     await new Promise((r) => setTimeout(r, 10));
@@ -59,13 +63,13 @@ test('nothing new starts below the level you keep, what runs is finished, and it
 });
 
 test('after the reset it asks first, because you may have used the new window yourself', async (t) => {
-  const { engine, turns, state } = await pilot(t, TWO, {}, { used: { claude: [90, 0] }, keep: 20, until: Date.now() + 300 });
+  const { engine, turns, state } = await pilot(t, TWO, {}, { used: { claude: [90, 0] }, keep: 20 });
   engine.toggleAuto();
-  await until(() => /10% left/.test(engine.notice.text));
-  Object.assign(state, { used: { claude: [95, 0] }, until: Date.now() + HOUR });
-  await new Promise((r) => setTimeout(r, 350));
+  await says(engine, /10% left/);
+  state.used = { claude: [95, 0] };
+  reset(engine);
   engine.refresh();
-  await until(() => /5% left/.test(engine.notice.text));
+  await says(engine, /has 5% left/);
   assert.equal(turns.length, 0);
 });
 
@@ -98,7 +102,7 @@ test('it never starts before it knows what is left', async (t) => {
   assert.match(engine.notice.text, /Looking at what is left/);
   assert.equal(turns.length, 0);
   answer.open();
-  await until(() => /10% left/.test(engine.notice.text));
+  await says(engine, /10% left/);
   assert.equal(turns.length, 0);
 });
 
