@@ -14,6 +14,7 @@
 - Type `/` in the control room for commands, such as `/plan`, `/tell backend ...`, `/stop all` or `/budget 500k`
 - Talk with the crew: `Ctrl+T` or `/voice` to speak, and the agent answers aloud with the voice of your computer. Bars move with the real sound, yours on Windows and the agent's everywhere. Spoken words only go into text fields, so they can never press a key. `/talk` or `--talk` reads every answer aloud
 - Checks also run after a message that made an agent change files, not only after tasks
+- The installer for macOS and Linux tries again when a download server is busy
 - Scouting is a show now: skills run out as players and go through a gate where they are checked, and each skill you look at has its player next to it. Any key skips it, and `--calm` never plays it
 
 ## 0.3.0

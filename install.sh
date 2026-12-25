@@ -55,7 +55,7 @@ install_node() {
     say "  > nvm $NVM, a tool that keeps Node.js in your home folder"
     if [ -z "${CREWDRAFT_DRY_RUN:-}" ]; then
       mkdir -p "$NVM_DIR"
-      curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM/install.sh" | bash >/dev/null 2>&1 || true
+      curl -fsSL --retry 5 --retry-delay 2 "https://raw.githubusercontent.com/nvm-sh/nvm/$NVM/install.sh" | bash >/dev/null 2>&1 || true
       [ -s "$NVM_DIR/nvm.sh" ] || fail "nvm could not be installed. Get Node.js at https://nodejs.org and run this again."
     fi
   fi
