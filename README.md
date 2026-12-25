@@ -358,6 +358,7 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 - Free: the tour, finding skills, setting up a crew, and looking at your limits.
 - Uses your plan or credits: tryouts, and everything agents do. Nothing starts until you agree, and scripts have to pass `--yes`.
 - Claude Code reports dollars and Codex reports tokens, so each has its own limit: $5 and 2 million tokens to begin with. The Codex budget counts fresh input and output. The usage report also shows cache reads.
+- A turn you stop counts for what it used. If a turn crashes without saying what it used, its whole cap is counted, so the limit stays on the safe side.
 - A turn starts only if its own cap still fits in your limit. A cap can be passed by a little, so treat the limit as close, not exact.
 - Dollars are Claude Code's own estimates. What you pay depends on your plan.
 

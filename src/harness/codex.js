@@ -278,6 +278,7 @@ export async function runTurn(prompt, { cwd, role, session = null, model, permis
     const options = { cwd, model: model ?? null, developerInstructions: await briefing(cwd, role), ...settings(permission, allow) };
     const opened = thread ? await server.ask('thread/resume', { threadId: thread, excludeTurns: true, ...options }) : await server.ask('thread/start', options);
     thread = opened.thread.id;
+    onEvent({ type: 'session', id: thread });
     onEvent({ type: 'model', text: (usedModel = opened.model) });
     if (!ended) {
       await server.ask('turn/start', { threadId: thread, input: [{ type: 'text', text: prompt }] });

@@ -2,12 +2,18 @@
 // on words in the prompt, so tests read like a story.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
 const flag = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
 const allowed = args.flatMap((a, i) => (args[i - 1] === '--allowedTools' ? [a] : []));
-let prompt = '';
-for await (const c of process.stdin) prompt += c;
+// The prompt comes as a message, and the way in stays open to interrupt it.
+let interrupt = () => {};
+const prompt = await new Promise((resolve) => createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.type === 'user') resolve(m.message.content);
+  if (m.type === 'control_request' && m.request.subtype === 'interrupt') interrupt();
+}));
 
 const session = flag('--resume') ?? `s-${process.pid}-${Date.now()}`;
 const store = path.join(process.cwd(), '.fake');
@@ -42,7 +48,13 @@ if (/Plan the work/.test(prompt)) {
 await wait(20);
 if (/#slow/.test(story)) {
   tool('Bash', { command: 'npm run build' });
+  if (!/#deaf/.test(story)) interrupt = () => end('', { subtype: 'error_during_execution', is_error: true, cost: 0.03 });
   await wait(60_000);
+}
+if (/#late-crash/.test(story) && !/Carry on/.test(prompt)) {
+  text('Half way.');
+  await wait(20);
+  process.exit(139);
 }
 if (/#signed-out/.test(story)) end('Not signed in. Run /login', { is_error: true, cost: 0 });
 if (/#silent-crash/.test(story)) process.exit(2);

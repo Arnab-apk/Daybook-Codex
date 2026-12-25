@@ -25,7 +25,7 @@ export function explain(text) {
 }
 
 export function turnArgs({ role, session, perTurn, model, permission = 'auto', allow = [] }) {
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permission, '--permission-prompts', 'none', '--max-budget-usd', String(perTurn)];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--permission-mode', permission, '--permission-prompts', 'none', '--max-budget-usd', String(perTurn)];
   if (role) args.push('--agent', `crew-${role}`); // The lead is a plain session.
   if (isSession(session)) args.push('--resume', session);
   if (model) args.push('--model', model);
@@ -82,24 +82,39 @@ export function ruleFor({ tool_name: tool, tool_input: input = {} }) {
   return tool === 'WebSearch' ? 'WebSearch' : null;
 }
 
-/** Runs one turn. Resolves with how it ended, and never rejects. */
+/** How long an agent gets to end its turn itself, so that it can say what it used. */
+const GRACE = 3000;
+
+/**
+ * Runs one turn. Resolves with how it ended, and never rejects. `guess` is set
+ * instead of a cost when it worked but never said what that cost.
+ */
 export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options }) {
   return new Promise((resolve) => {
     const program = locate();
     if (!program) return resolve({ kind: 'failed', text: MISSING, session: options.session ?? null, cost: 0 });
+    if (signal?.aborted) return resolve({ kind: 'stopped', text: 'stopped by you', session: options.session ?? null, cost: 0 });
     const child = start(program, turnArgs(options), { cwd });
     let err = '';
     let session = options.session ?? null;
     let result = null;
     let model = null;
+    let answered = false;
     let blocked = null; // When a used-up plan limit resets, if that is what stopped it.
     const denials = new Map();
 
-    // Ask nicely first. Claude Code then stops the commands it started.
+    const send = (message) => child.stdin.writable && child.stdin.write(`${JSON.stringify(message)}\n`);
+    // Ask nicely first. Claude Code then stops what it started and reports the
+    // cost. A program that is killed cannot do that.
     let force;
     const stop = () => {
-      stopProgram(child);
-      force = setTimeout(() => stopProgram(child, 'SIGKILL'), 5000);
+      if (force) return;
+      send({ type: 'control_request', request_id: 'stop', request: { subtype: 'interrupt' } });
+      force = setTimeout(() => {
+        stopProgram(child);
+        force = setTimeout(() => stopProgram(child, 'SIGKILL'), GRACE);
+        force.unref();
+      }, GRACE);
       force.unref();
     };
 
@@ -110,7 +125,8 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
       } catch {
         return;
       }
-      if (isSession(e.session_id)) session = e.session_id;
+      if (isSession(e.session_id) && e.session_id !== session) onEvent({ type: 'session', id: (session = e.session_id) });
+      if (e.type === 'assistant') answered = true;
       if (e.type === 'system' && e.subtype === 'init' && e.model) onEvent({ type: 'model', text: (model = e.model) });
       // Messages with a parent belong to a helper the agent started itself.
       if (e.type === 'assistant' && !e.parent_tool_use_id) {
@@ -128,18 +144,18 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
       }
       if (e.type === 'result') {
         result = e;
+        child.stdin.end(); // Nothing more to say, so it can close.
         for (const d of e.permission_denials ?? []) denials.set(JSON.stringify([d.tool_name, d.tool_input]), d);
       }
     });
     child.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
     child.stdin.on('error', () => {});
-    if (signal?.aborted) stop();
     signal?.addEventListener('abort', stop, { once: true });
 
     const end = (outcome) => {
       clearTimeout(force);
       signal?.removeEventListener('abort', stop);
-      resolve({ session, model, usage: claudeUsage(result?.usage), cost: Number(result?.total_cost_usd) || 0, ...outcome });
+      resolve({ session, model, usage: claudeUsage(result?.usage), cost: Number(result?.total_cost_usd) || 0, ...(!result && answered && { guess: options.perTurn }), ...outcome });
     };
     child.on('error', (error) => end({ kind: 'failed', text: error.code === 'ENOENT' ? MISSING : error.message }));
     child.on('close', () => {
@@ -160,7 +176,7 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
       }
       end(outcome);
     });
-    child.stdin.end(prompt);
+    send({ type: 'user', message: { role: 'user', content: prompt } });
   });
 }
 

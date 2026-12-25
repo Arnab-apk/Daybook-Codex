@@ -182,6 +182,7 @@ export class Engine extends EventEmitter {
         if (existsSync(old.copy.dir)) agent.copy = old.copy;
         else Object.assign(agent, { session: null, handover: compact({ ...old, id: agent.id }, this.changes) });
       }
+      if (old.reserved > 0) this.guess(agent, old.reserved, isHarness(old.harness) ? old.harness : 'claude');
       if (!agent.ask && (agent.copy || agent.task)) agent.ask = { kind: 'stopped', text: `CrewDraft closed while it worked.${agent.copy ? ' Its changes are safe in its own copy.' : ''}` };
       if (!agent.ask) continue;
       agent.status = 'waiting';
@@ -352,6 +353,8 @@ export class Engine extends EventEmitter {
     const span = copy ? null : this.span(agent.id, agent.files);
     this.changed();
     const before = copy ? copy.base : this.history ? await this.history.snapshot() : null;
+    // Written down first. If CrewDraft is killed now, this turn still counts.
+    if (!stop.signal.aborted) await this.save();
     // Stopped while the files were still being saved: do not begin at all.
     if (!session && selected === 'eco' && agent.task && !stop.signal.aborted) {
       const task = this.tasks.find((t) => t.id === agent.task);
@@ -374,7 +377,10 @@ export class Engine extends EventEmitter {
       allow: agent.allow,
       signal: stop.signal,
       onEvent: (e) => {
-        if (e.type === 'model') agent.usedModel = e.text;
+        if (e.type === 'session') {
+          agent.session = e.id;
+          this.save();
+        } else if (e.type === 'model') agent.usedModel = e.text;
         else {
           if (e.type === 'tool') agent.now = e.text;
           for (const file of e.files ?? []) agent.files.add(file);
@@ -387,6 +393,7 @@ export class Engine extends EventEmitter {
     const cost = Math.max(0, (outcome.cost ?? 0) - agent.sessionCost);
     agent.sessionCost = Math.max(agent.sessionCost, outcome.cost ?? 0);
     agent.reserved = 0;
+    if (outcome.guess) this.guess(agent, outcome.guess);
     const spent = agent.harness === 'codex' ? outcome.tokens : cost;
     if (Number.isFinite(spent) && spent > 0) {
       const samples = this.samples[agent.harness];
@@ -419,6 +426,18 @@ export class Engine extends EventEmitter {
     if (!this.closed) this.survey();
     await this.next();
     return true;
+  }
+
+  /** Counts the whole cap of a turn that ended without saying what it used. Too much is safer than nothing. */
+  guess(agent, cap, harness = agent.harness) {
+    const meter = this.meters[HARNESSES[harness].meter];
+    meter.spent += cap;
+    if (meter === this.meters.usd) {
+      agent.cost += cap;
+      // If this session goes on, it reports its real total, and that includes this turn.
+      agent.sessionCost += cap;
+    } else agent.tokens += cap;
+    this.log(agent, 'text', `${HARNESSES[harness].title} did not say what this turn used. To be safe, its whole limit of ${meter.show(cap)}${meter.unit} is counted.`);
   }
 
   /** What follows an answer: a repair you allowed before, and tasks that are ready. */
@@ -1000,7 +1019,7 @@ export class Engine extends EventEmitter {
   }
 
   save() {
-    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
+    const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
     return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof } }).catch(() => {});
   }

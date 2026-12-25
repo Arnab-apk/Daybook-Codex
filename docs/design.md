@@ -190,6 +190,12 @@ than anything else here.
 
 ### Budget
 
+A stopped turn still has to be paid for. We ask Claude Code to interrupt itself,
+over the same line the prompt came in, and it then reports the cost. That also
+works on Windows, where a program can only be killed. If it does not answer in 3
+seconds it is stopped, and its whole cap is counted. The same goes for a turn that
+was running when CrewDraft was killed: it is written down before it begins.
+
 Each run has its own cap, and a new run starts only if its full cap still fits
 in the total. Claude Code can pass a cap slightly, so the total is close rather
 than exact. Codex reports tokens and no price, so it has its own limit in tokens.

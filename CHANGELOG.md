@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Claude turn that you stop now counts for exactly what it used. Before, it could count as nothing. When a turn crashes, or CrewDraft is killed, its whole cap is counted
 - Tryouts on Codex with `--agent codex`, or `Tab` in the app. Skills are compared with plain Codex, limits and results are in tokens (`--token-budget`), and Codex gets the same five file tools as Claude Code. Saved Claude Code results stay valid
 - `--agent codex` now also decides who does the tryouts. Before, they always ran on Claude Code
 - Checks: choose commands with `k` or `--check` that must pass before a task counts as done. Failed tasks stay visible with the output. A repair needs your yes, or a number you allowed before with `--repairs`, and always has to fit in the limit
