@@ -211,7 +211,7 @@ Press `x`, then `Tab` until you see **OpenCode**. If it is missing, `crewdraft a
 - Keys stay in OpenCode. CrewDraft never sees them.
 - **Free models can keep what you send and learn from it.** Which ones do changes, so look at [OpenCode's own list](https://opencode.ai/docs/zen/) first, and do not use them for private code.
 - OpenCode has no sandbox. In `auto` it runs tests, scripts and installs for your project by itself, and asks for everything else. To be asked about every command, start with `--permission acceptEdits`.
-- Both limits count here: tokens, and dollars when the provider says what it costs. Agents never move to OpenCode by themselves.
+- Both limits count here: tokens, and dollars when the provider says what it costs. When you see "price not listed", look it up at your provider, because only the token limit protects you then. Agents never move to OpenCode by themselves.
 - Smaller models make more mistakes. Choose a check with `k`, so a task only counts when it really works.
 
 Tryouts still need Claude Code or Codex. Without them, skills are picked by match.

@@ -8,7 +8,7 @@ const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : nul
 
 if (args[0] === 'models') {
   const model = (id, name, more) => `${id}\n${JSON.stringify({ id: id.split('/').slice(1).join('/'), providerID: id.split('/')[0], name, api: { url: 'https://example.test/v1' }, status: 'active', cost: { input: 0, output: 0 }, limit: { context: 200000, output: 8000 }, capabilities: { toolcall: true }, variants: { low: {}, medium: {}, high: {} }, ...more }, null, 2)}\n`;
-  process.stdout.write(model('opencode/tiny-free', 'Tiny Free') + model('nvidia/big-1', 'Big 1', { cost: { input: 0.5, output: 2 } }) + model('nvidia/no-tools', 'No Tools', { capabilities: { toolcall: false } }) + model('ollama/qwen', 'Qwen', { api: { url: 'http://127.0.0.1:11434/v1' }, variants: {} }));
+  process.stdout.write(model('opencode/tiny-free', 'Tiny Free') + model('nvidia/big-1', 'Big 1', { cost: { input: 0.5, output: 2 } }) + model('nvidia/no-tools', 'No Tools', { capabilities: { toolcall: false } }) + model('mine/custom', 'Custom', { variants: {} }) + model('ollama/qwen', 'Qwen', { api: { url: 'http://127.0.0.1:11434/v1' }, variants: {} }));
   process.exit(0);
 }
 

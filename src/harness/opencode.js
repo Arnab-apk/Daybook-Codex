@@ -257,7 +257,6 @@ function print(program, args, timeout) {
   });
 }
 
-const price = ({ input = 0, output = 0 } = {}) => (input || output ? `$${input}/$${output} per million tokens` : 'free');
 
 /** `opencode models --verbose` prints a name and then what it knows, for each one. */
 export function readModels(text) {
@@ -276,10 +275,14 @@ export function readModels(text) {
       const m = JSON.parse(body);
       // Without tools a model cannot write a file.
       if (id && m.capabilities?.toolcall !== false && !['deprecated', 'alpha'].includes(m.status)) {
-        const free = !(m.cost?.input || m.cost?.output);
+        const { input = 0, output = 0 } = m.cost ?? {};
+        const provider = m.providerID ?? id.split('/')[0];
         const size = m.limit?.context >= 1000 ? `, reads ${Math.round(m.limit.context / 1000)}k` : '';
         const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(m.api?.url ?? '');
-        models.push({ id, title: short(m.name ?? id, 40), name: id, provider: m.providerID ?? id.split('/')[0], free, about: `${m.providerID ?? id.split('/')[0]}, ${local ? 'on this computer' : price(m.cost)}${size}`, efforts: Object.keys(m.variants ?? {}).filter((v) => /^[a-z]{2,12}$/.test(v)) });
+        // No price can also mean that nobody wrote it down. Only for OpenCode's own models it means free.
+        const free = !input && !output && (local || provider === 'opencode');
+        const price = local ? 'on this computer' : free ? 'free' : input || output ? `$${input}/$${output} per million tokens` : 'price not listed';
+        models.push({ id, title: short(m.name ?? id, 40), name: id, provider, free, about: `${provider}, ${price}${size}`, efforts: Object.keys(m.variants ?? {}).filter((v) => /^[a-z]{2,12}$/.test(v)) });
       }
     } catch {
       // One that cannot be read is left out.

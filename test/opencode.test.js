@@ -123,10 +123,10 @@ test('one turn cannot use more than its cap, in tokens or in dollars, and both l
 test('the models come from OpenCode: with a price, without the ones that cannot use tools', async (t) => {
   await setup(t, '');
   const found = await opencode.look();
-  assert.deepEqual(found.models.map((m) => m.id), ['nvidia/big-1', 'ollama/qwen', 'opencode/tiny-free']);
-  assert.deepEqual(found.models.map((m) => m.about), ['nvidia, $0.5/$2 per million tokens, reads 200k', 'ollama, on this computer, reads 200k', 'opencode, free, reads 200k']);
+  assert.deepEqual(found.models.map((m) => m.id), ['nvidia/big-1', 'mine/custom', 'ollama/qwen', 'opencode/tiny-free']);
+  assert.deepEqual(found.models.map((m) => m.about), ['nvidia, $0.5/$2 per million tokens, reads 200k', 'mine, price not listed, reads 200k', 'ollama, on this computer, reads 200k', 'opencode, free, reads 200k']);
   assert.deepEqual(found.models[0].efforts, ['low', 'medium', 'high']);
-  assert.deepEqual([found.signedIn, found.note], [true, '3 models, 2 free']);
+  assert.deepEqual([found.signedIn, found.note], [true, '4 models, 2 free']);
   assert.equal(modelName('openrouter/qwen/qwen4-coder:free'), 'Qwen4 Coder');
   for (const bad of ['--auto', 'a b/c', 'x', '../../x', 'a/$(id)', 'a/b;c', '-a/b']) assert.equal(opencode.isModel(bad), false, bad);
 });
