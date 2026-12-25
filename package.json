@@ -14,7 +14,7 @@
   "keywords": ["claude-code", "agent-skills", "subagents", "ai-agents", "benchmark", "hackathon", "cli"],
   "author": "Debaditya Majumder (https://github.com/devspideyy)",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/devspideyy/crewdraft.git" },
-  "bugs": "https://github.com/devspideyy/crewdraft/issues",
-  "homepage": "https://github.com/devspideyy/crewdraft#readme"
+  "repository": { "type": "git", "url": "git+https://github.com/Arnab-apk/Daybook-Codex.git" },
+  "bugs": "https://github.com/Arnab-apk/Daybook-Codex/issues",
+  "homepage": "https://github.com/Arnab-apk/Daybook-Codex#readme"
 }
