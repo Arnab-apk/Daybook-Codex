@@ -104,7 +104,7 @@ export class Engine extends EventEmitter {
     this.copies = this.history ? new Copies(this.history) : null;
     this.isolate = isolate;
     Object.assign(this, { check, wantedChecks: checks, repairs, checks: [], proof: {} });
-    Object.assign(this, { keep, hop, held: new Set(), blind: new Set() });
+    Object.assign(this, { keep, hop, held: new Set(), blind: new Set(), asking: {} });
     this.litter = [];
     this.agents = [];
     this.tasks = [];
@@ -329,7 +329,7 @@ export class Engine extends EventEmitter {
     if (!this.fits(agent, task)) return `This ${this.overLimit(agent)}.`;
     if (!this.keep) return null;
     const { title } = HARNESSES[agent.harness];
-    if (!this.limits[agent.harness]?.known) return `Looking at what is left on ${title} first. One moment.`;
+    if (this.unknown(agent)) return `Looking at what is left on ${title} first. One moment.`;
     const w = this.tight(agent.harness);
     if (!w) return null;
     const what = w.name === 'week' ? 'this week' : /^\d+h$/.test(w.name) ? `of its ${w.name.slice(0, -1)}-hour limit` : 'of its limit';
@@ -341,6 +341,21 @@ export class Engine extends EventEmitter {
     if (!this.auto || this.working.length) return null;
     const agent = this.agents.find((a) => this.held.has(a.harness) && this.tight(a.harness));
     return agent ? `Paused. ${this.refusal(agent)}` : null;
+  }
+
+  /** With a level to keep, nothing starts before we know what is left. */
+  unknown(agent) {
+    return Boolean(this.keep) && !this.limits[agent.harness]?.known;
+  }
+
+  /** Waits for the answer, so that what you asked for is done then and not lost. */
+  async lookFirst(agent) {
+    this.say(this.refusal(agent));
+    const { notice } = this;
+    await this.survey({ only: [agent.harness] });
+    if (this.notice === notice) this.notice = null;
+    this.limits[agent.harness].known = true;
+    return !this.closed;
   }
 
   can(agent, task) {
@@ -367,18 +382,24 @@ export class Engine extends EventEmitter {
   /** Asks the harnesses for plan, limits and models. Free, and at most once a minute. */
   async survey({ force = false, only } = {}) {
     const ids = only ?? [...new Set([...this.agents.map((a) => a.harness), ...(this.hop ? installed() : [])])];
-    await Promise.all(ids.map(async (id) => {
+    await Promise.all(ids.map((id) => {
       const old = this.limits[id];
-      if (old && !force && Date.now() - old.at < LOOK_AGAIN) return;
-      this.limits[id] = { windows: [], models: [], ...old, at: Date.now(), looking: true };
-      const found = await Promise.resolve(this.look(id)).catch(() => null);
-      Object.assign(this.limits[id], { looking: false, known: true });
-      if (!found || this.closed) return this.changed();
-      // Keep the last numbers when it could not say this time.
-      this.limits[id] = { ...found, windows: found.windows.length ? found.windows : (old?.windows ?? []), at: Date.now(), known: true };
-      this.changed();
+      // It may have been asked, but not answered yet.
+      if (old && !force && Date.now() - old.at < LOOK_AGAIN) return this.asking[id];
+      return (this.asking[id] = this.askLimits(id, old));
     }));
     if (this.keep || this.hop) this.advance();
+  }
+
+  /** One harness. old is what we knew before. */
+  async askLimits(id, old) {
+    this.limits[id] = { windows: [], models: [], ...old, at: Date.now(), looking: true };
+    const found = await Promise.resolve(this.look(id)).catch(() => null);
+    Object.assign(this.limits[id], { looking: false, known: true });
+    if (!found || this.closed) return this.changed();
+    // Keep the last numbers when it could not say this time.
+    this.limits[id] = { ...found, windows: found.windows.length ? found.windows : (old?.windows ?? []), at: Date.now(), known: true };
+    this.changed();
   }
 
   async run(agent, prompt, { session = null } = {}) {
@@ -809,6 +830,7 @@ export class Engine extends EventEmitter {
     if (agent.status !== 'idle') return this.say(agent.status === 'waiting' ? `${agent.title} is waiting for you first.` : `${agent.title} is busy.`), false;
     const waiting = task.after.filter((d) => !this.isDone(d));
     if (waiting.length) return this.say(`${id} waits for ${waiting.join(', ')}.`), false;
+    if (this.unknown(agent) && this.fits(agent, task)) return (await this.lookFirst(agent)) && this.start(id);
     const refusal = this.refusal(agent, task);
     if (refusal) return this.say(refusal), false;
     agent.task = id;
@@ -838,7 +860,7 @@ export class Engine extends EventEmitter {
         this.assign(agent.id, { harness: other });
       }
       // The numbers are on their way, and survey() comes back here.
-      if (this.keep && !this.limits[agent.harness]?.known) return this.say(this.refusal(agent, task));
+      if (this.unknown(agent)) return this.say(this.refusal(agent, task));
       if (!this.fits(agent, task)) {
         this.auto = false;
         return this.say(`Paused: the next task ${this.overLimit(agent)}, then a.`);
@@ -870,9 +892,10 @@ export class Engine extends EventEmitter {
     this.advance();
   }
 
-  plan(wish = '') {
+  async plan(wish = '') {
     const lead = this.agent(LEAD);
     if (this.working.length) return this.say('Wait until the crew is free, then plan.');
+    if (this.unknown(lead) && this.fits(lead)) return (await this.lookFirst(lead)) && this.plan(wish);
     lead.task = null;
     this.log(lead, 'you', wish || 'Plan the first version.');
     return this.run(lead, planPrompt(wish.trim()));
@@ -882,6 +905,7 @@ export class Engine extends EventEmitter {
   message(id, text) {
     const agent = this.agent(id);
     if (!text.trim()) return false;
+    if (agent.status !== 'working' && this.unknown(agent) && this.fits(agent)) return this.lookFirst(agent).then((ok) => ok && this.message(id, text));
     this.log(agent, 'you', text);
     if (agent.status === 'working') {
       agent.queue.push(text);
@@ -937,6 +961,8 @@ export class Engine extends EventEmitter {
     const agent = this.agent(id);
     const ask = agent.ask;
     if (!ask) return false;
+    // Your yes was for this question, not for one that came meanwhile.
+    if (this.unknown(agent) && this.fits(agent)) return (await this.lookFirst(agent)) && agent.ask === ask && this.approve(id);
     switch (ask.kind) {
       case 'permission': {
         if (!ask.rules?.length || ask.rules.some((r) => !r)) return this.say('This one is too broad to allow from here. Press o to open the session and answer there.'), false;

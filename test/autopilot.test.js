@@ -98,12 +98,51 @@ test('it never starts before it knows what is left', async (t) => {
   const answer = gate();
   const { engine, turns } = await scriptedCrew(t, TWO, {}, { keep: 20, look: async () => (await answer.opened, { installed: true, signedIn: true, models: [], windows: [{ name: '5h', used: 90, until: Date.now() + HOUR }] }) });
   engine.toggleAuto();
-  await engine.start('T1');
+  const starting = engine.start('T1');
   assert.match(engine.notice.text, /Looking at what is left/);
   assert.equal(turns.length, 0);
   answer.open();
+  assert.equal(await starting, false);
   await says(engine, /10% left/);
   assert.equal(turns.length, 0);
+});
+
+test('what you ask for in that moment is done as soon as it knows, once', async (t) => {
+  const early = async (keep = 20) => {
+    const answer = gate();
+    const c = await scriptedCrew(t, TWO, { backend: async () => ({ kind: 'question', text: 'Which colour?' }) }, { keep, look: async () => (await answer.opened, { installed: true, signedIn: true, models: [], windows: [{ name: '5h', used: 10, until: Date.now() + HOUR }] }) });
+    return { ...c, answer };
+  };
+  const plan = await early();
+  const jobs = [plan.engine.plan('split the bills'), plan.engine.plan('split the bills')];
+  assert.match(plan.engine.notice.text, /Looking at what is left/);
+  plan.answer.open();
+  await Promise.all(jobs);
+  assert.equal(plan.turns.length, 1);
+  assert.match(plan.turns[0].prompt, /split the bills/);
+
+  const start = await early();
+  const starting = [start.engine.start('T1'), start.engine.start('T1')];
+  start.answer.open();
+  await Promise.all(starting);
+  assert.equal(start.turns.length, 1);
+
+  // After a restart: an answer, and a yes that must not go to another question.
+  const talk = await early(0);
+  talk.answer.open();
+  await talk.engine.start('T1');
+  const late = gate();
+  const next = await talk.again({ keep: 20, look: async () => (await late.opened, { installed: true, signedIn: true, models: [], windows: [] }) });
+  const agent = next.agent('backend');
+  const words = next.message('backend', 'blue');
+  agent.ask = { kind: 'failed', text: 'old' };
+  const yes = next.approve('backend');
+  agent.ask = { kind: 'question', text: 'Which colour?' };
+  late.open();
+  assert.equal(await yes, false);
+  await words;
+  assert.equal(talk.turns.length, 2);
+  assert.match(talk.turns[1].prompt, /blue/);
 });
 
 test('a tool that does not share its limits works on, and you are told', async (t) => {
