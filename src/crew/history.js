@@ -36,23 +36,36 @@ export class History {
     return next;
   }
 
-  /** Saves how everything looks now. Returns an id, or null when git cannot help. */
+  /**
+   * Saves how everything looks now. Returns an id, or null when git cannot help.
+   * Agents often start or finish together, and one picture is enough for all
+   * who asked before it was taken.
+   */
   snapshot() {
-    return this.queue(async () => {
-      try {
+    this.next ??= this.queue(() => {
+      this.next = null;
+      return this.save();
+    });
+    return this.next;
+  }
+
+  async save() {
+    try {
+      if (!this.ready) {
         if (!existsSync(path.join(this.place, 'HEAD'))) {
           await mkdir(this.place, { recursive: true });
           await this.git(['init', '--quiet']);
         }
         await mkdir(path.join(this.place, 'info'), { recursive: true });
         await writeFile(path.join(this.place, 'info/exclude'), `${this.skip.join('\n')}\n`);
-        await this.git(['add', '--all', '--ignore-errors', '.']);
-        return (await this.git(['write-tree'])).trim();
-      } catch (error) {
-        this.problem = error.code === 'ENOENT' ? 'Install git to see and undo changes.' : `Changes cannot be shown: ${error.message.split('\n')[0]}`;
-        return null;
+        this.ready = true;
       }
-    });
+      await this.git(['add', '--all', '--ignore-errors', '.']);
+      return (await this.git(['write-tree'])).trim();
+    } catch (error) {
+      this.problem = error.code === 'ENOENT' ? 'Install git to see and undo changes.' : `Changes cannot be shown: ${error.message.split('\n')[0]}`;
+      return null;
+    }
   }
 
   /** What differs between two snapshots: [{ path, status, add, del }]. */

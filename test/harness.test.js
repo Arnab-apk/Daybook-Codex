@@ -205,6 +205,17 @@ test('changes show who did what, and undo is all or nothing', async (t) => {
   assert.ok((await again()).changes.every((c) => c.undone), 'remembered');
 });
 
+test('stopping an agent before it really began', async (t) => {
+  let began = false;
+  const { engine, status } = await crew(t, '- [ ] T1 @backend A', { turn: async () => ((began = true), { kind: 'done', text: '', session: 's' }) });
+  const run = engine.start('T1');
+  engine.stop('backend');
+  await run;
+  assert.equal(began, false);
+  assert.equal(engine.agent('backend').ask.kind, 'stopped');
+  assert.equal(status('T1'), 'stuck');
+});
+
 test('files from someone working at the same time are not blamed on you', async (t) => {
   const turn = async (prompt, { role, cwd, onEvent }) => {
     await writeFile(path.join(cwd, `${role}.txt`), role);

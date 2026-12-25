@@ -63,7 +63,7 @@ test('plans, then runs every task in the right order', async (t) => {
 
 test('agents that finish together do not undo each other on the task list', async (t) => {
   // An instant agent, so all four finish in the same moment, many times over.
-  const { engine, until } = await crew(t, Array.from({ length: 40 }, (_, i) => `- [ ] T${i + 1} @${['backend', 'frontend', 'tester', 'shipper'][i % 4]} Job ${i}`).join('\n'), { budget: 100, turn: async () => ({ kind: 'done', text: 'ok', cost: 0.01, session: 's' }) });
+  const { engine, until } = await crew(t, Array.from({ length: 40 }, (_, i) => `- [ ] T${i + 1} @${['backend', 'frontend', 'tester', 'shipper'][i % 4]} Job ${i}`).join('\n'), { budget: 100, history: false, turn: async () => ({ kind: 'done', text: 'ok', cost: 0.01, session: 's' }) });
   engine.toggleAuto();
   await until(() => !engine.auto && !engine.working.length, 'the end');
   assert.equal(engine.notice.text, 'Every task is done.');

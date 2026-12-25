@@ -102,7 +102,7 @@ export function describeItem(item, cwd) {
       }
       // Its own short form, without the shell around it.
       const [only, more] = item.commandActions ?? [];
-      return `runs ${short(only && !more ? only.command : unwrap(item.command), 120)}`;
+      return `runs ${short(unwrap(only && !more ? only.command : item.command), 120)}`;
     }
     case 'fileChange': {
       const [first, ...rest] = item.changes ?? [];

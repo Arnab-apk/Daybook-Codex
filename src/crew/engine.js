@@ -280,7 +280,8 @@ export class Engine extends EventEmitter {
     this.spans = [...(this.spans ?? []).filter((s) => s.end === Infinity || Date.now() - s.end < 6 * 3600_000), span];
     this.changed();
     const before = this.history ? await this.history.snapshot() : null;
-    const outcome = await this.turn(prompt, {
+    // Stopped while the files were still being saved: do not begin at all.
+    const outcome = stop.signal.aborted ? { kind: 'stopped', text: 'stopped by you', session } : await this.turn(prompt, {
       harness: agent.harness,
       cwd: this.dir,
       role: agent.id === LEAD ? null : agent.id,
