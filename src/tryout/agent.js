@@ -1,5 +1,5 @@
 // Runs Claude Code once in a workspace and reports what it cost.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
@@ -19,13 +19,30 @@ export function findClaude(env = process.env) {
   return { file: 'claude.exe', before: [], shell: false };
 }
 
+/** Stops a program and what it started. On Windows, killing the starter alone leaves the rest running. */
+export function stopProgram(child, signal = 'SIGTERM') {
+  if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  else child.kill(signal);
+}
+
+// Closing the window must not leave agents behind that keep spending.
+const running = new Set();
+process.on('exit', () => {
+  for (const child of running) stopProgram(child);
+});
+
 export function startClaude(args, { cwd, stdin = 'pipe' } = {}) {
   const { file, before, shell } = findClaude();
   const list = [...before, ...args];
   // With a shell, Node joins the arguments itself, so they are quoted here.
   // They are all our own flags. The prompt goes through stdin, never through here.
   const safe = shell ? list.map((a) => (/^[\w./:=,-]+$/.test(a) ? a : `"${a.replaceAll('"', '')}"`)) : list;
-  return spawn(file, safe, { cwd, shell, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true });
+  const child = spawn(file, safe, { cwd, shell, stdio: [stdin, 'pipe', 'pipe'], windowsHide: true });
+  running.add(child);
+  child.on('close', () => running.delete(child));
+  child.on('error', () => running.delete(child));
+  return child;
 }
 
 /** Turns what Claude Code prints on a bad start into something you can act on. */
@@ -66,7 +83,7 @@ export function runClaude(prompt, { cwd, model, perRun, skillFile, timeout = 15 
     let out = '';
     let err = '';
     let timedOut = false;
-    const stop = () => child.kill('SIGTERM');
+    const stop = () => stopProgram(child);
     const timer = setTimeout(() => {
       timedOut = true;
       stop();
