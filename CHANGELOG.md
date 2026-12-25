@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - The repository is now github.com/Arnab-apk/crewdraft. Links to the old name, Daybook-Codex, still lead here
 - Own copies start with your installed `node_modules`, and with those of the last finished task that changed them, so agents need not install again

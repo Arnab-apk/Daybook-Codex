@@ -23,12 +23,12 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 | **Runs a crew** | Claude Code and Codex agents work through one task list, each with the skills that won |
 | **Shows usage** | Model, cost, tokens and what is left of your 5-hour and weekly limits |
 | **Lets you undo** | Read what each agent changed and take it back |
-| [**Runs your checks**](#make-sure-a-task-really-works) (new) | A task counts as done only when the commands you chose pass |
-| [**Keeps agents apart**](#keep-agents-out-of-each-others-way) (new) | Each task can work in its own copy of the project, with your `node_modules` already there |
-| [**Saves plan for you**](#keep-some-of-my-plan-for-myself) (new) | Stops starting work below the level you choose, and goes on after the reset |
-| [**Tests skills on Codex**](#test-skills-on-codex) (new) | Compares them with plain Codex, with a limit in tokens |
+| [**Runs your checks**](#make-sure-a-task-really-works) (0.3.0) | A task counts as done only when the commands you chose pass |
+| [**Keeps agents apart**](#keep-agents-out-of-each-others-way) (0.3.0) | Each task can work in its own copy of the project, with your `node_modules` already there |
+| [**Saves plan for you**](#keep-some-of-my-plan-for-myself) (0.3.0) | Stops starting work below the level you choose, and goes on after the reset |
+| [**Tests skills on Codex**](#test-skills-on-codex) (0.3.0) | Compares them with plain Codex, with a limit in tokens |
 
-Features marked "new" are in this repository but not in npm version 0.2.0. To use them now, [install the development version](#install).
+Features marked "0.3.0" need that version or newer. Check yours with `crewdraft --version`. If npm does not have it yet, [install the development version](#install).
 
 ## Install
 
@@ -50,7 +50,7 @@ Run `crewdraft` to open the app or `crewdraft tour` to repeat the demo. Update w
 <details>
 <summary>Install the development version from GitHub</summary>
 
-This has the newest features. They are tested, but not released yet.
+This has the newest features. They are tested, but may not be released yet.
 
 ```bash
 npm install -g github:Arnab-apk/crewdraft
