@@ -1,16 +1,30 @@
 // Finds skills while you watch, then lets you change the line-up.
 import { drawKeys } from './app.js';
-import { spin } from './art.js';
+import { drawBeams, drawCrowd, drawGround, drawPlayer, spin, SPRITE } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
-import { C } from './colour.js';
+import { C, mix } from './colour.js';
 import { KINDS, NEEDS, STACKS } from '../spec.js';
+
+/** Whose shirt a skill wears. */
+const SIDE = { ui: 'frontend', mobile: 'mobile', ai: 'ai', testing: 'tester', debugging: 'tester', deploy: 'shipper' };
+const sideOf = (need) => SIDE[need] ?? 'backend';
+const PACE = 74; // Cells in a second.
+const GAP = 0.24; // Seconds between two players.
+const ARCH = 7; // From the middle of the gate to each post.
+
+/** Letters that turn until they are right, like an old station board. */
+const REEL = 'abcdefghijklmnopqrstuvwxyz-';
+export function flap(text, age) {
+  const settled = age * 110;
+  return [...text].map((ch, i) => (i < settled || !/[a-z-]/i.test(ch) ? ch : i < settled + 5 ? REEL[Math.floor(age * 40 + i * 7) % REEL.length] : ' ')).join('');
+}
 
 const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];
 
 export class Scouting {
   /** find(choices, onSkill) returns { spec, slots, removed, scouted }. */
   constructor({ idea, find, catalog }) {
-    Object.assign(this, { idea, find, catalog, choices: {}, at: 0, checked: [], result: null, error: null, out: new Set(), since: 0, turn: 0 });
+    Object.assign(this, { idea, find, catalog, choices: {}, at: 0, checked: [], result: null, error: null, out: new Set(), turn: 0, line: [], clock: 0, walking: true });
   }
 
   opened() {
@@ -19,23 +33,37 @@ export class Scouting {
 
   async search() {
     const turn = ++this.turn;
-    Object.assign(this, { result: null, error: null, checked: [], since: 0, at: 0 });
+    Object.assign(this, { result: null, error: null, checked: [], count: 0, at: 0, line: [], clock: 0 });
     this.app.redraw();
     try {
       const result = await this.find(this.choices, (skill) => {
         if (turn !== this.turn) return;
         this.checked.push(skill.name);
+        this.enter(skill.name, skill.covers?.[0]);
         this.app.redraw();
       });
-      if (turn === this.turn) this.result = result;
+      if (turn === this.turn) {
+        this.result = result;
+        for (const { slot, c } of this.rows) if (!this.line.some((p) => p.name === c.skill.name)) this.enter(c.skill.name, slot.need);
+      }
     } catch (error) {
       if (turn === this.turn) this.error = error;
     }
     this.app.redraw();
   }
 
+  /** One more player in the tunnel. */
+  enter(name, need) {
+    this.line.push({ name, side: sideOf(need), go: Math.max(this.clock, (this.line.at(-1)?.go ?? -GAP) + GAP) });
+  }
+
+  /** From the pitch to the list. The next search in this idea does not play it again. */
+  show() {
+    Object.assign(this, { walking: false, age: 0, starred: null });
+  }
+
   moving() {
-    return (!this.result && !this.error) || this.age < 1.6;
+    return (!this.result && !this.error) || (this.walking && !this.app.calm) || this.age < 1.6 || this.starred?.age < 1.6 || this.starred?.since < 1.6;
   }
 
   get rows() {
@@ -51,6 +79,10 @@ export class Scouting {
     if (key.name === 'esc') return this.close(null);
     if (this.error) return key.name === 'r' && this.search();
     if (!this.result) return;
+    if (this.walking) {
+      this.show();
+      if (key.name === ' ') return;
+    }
     const { rows, result } = this;
     const { spec } = result;
     switch (key.name) {
@@ -86,14 +118,15 @@ export class Scouting {
   draw(canvas, { t, dt }) {
     const { width: W, height: H } = canvas;
     this.age = (this.age ?? 0) + dt;
-    canvas.text(1, 0, clip(this.idea, W - 2), { fg: C.chalk, bold: true });
+    const onPitch = !this.error && (!this.result || (this.walking && !this.app.calm));
+    if (!onPitch) canvas.text(1, 0, clip(this.idea, W - 2), { fg: C.chalk, bold: true });
     if (this.error) {
       wrap(this.error.message, W - 4).slice(0, H - 6).forEach((line, i) => canvas.text(2, 3 + i, line, { fg: C.coral }));
       return drawKeys(canvas, H - 1, [['r', 'try again'], ['Esc', 'back']], 1, this.app);
     }
-    if (!this.result) {
+    if (onPitch) {
       this.age = 0;
-      return this.radar(canvas, W, H, t);
+      return this.walkOut(canvas, W, H, t, dt);
     }
     const { spec, removed, scouted } = this.result;
     const has = (n) => spec.needs.includes(n);
@@ -133,7 +166,7 @@ export class Scouting {
       if (chosen) canvas.fill(0, y, W, 1, C.night);
       canvas.text(2, y, out ? '○' : '●', { fg: out ? C.dusk : C.pitch, bg });
       const nameWidth = Math.min(34, Math.floor(W * 0.4));
-      canvas.text(4, y, skill.name, { fg: out ? C.dusk : C.chalk, bg, bold: chosen }, nameWidth - 1);
+      canvas.text(4, y, this.app.calm ? skill.name : flap(skill.name, this.age - i / 34), { fg: out ? C.dusk : C.chalk, bg, bold: chosen }, nameWidth - 1);
       const alarm = safety.findings.length ? '!' : ' ';
       canvas.text(4 + nameWidth, y, alarm, { fg: C.amber, bg, bold: true });
       canvas.text(6 + nameWidth, y, skill.why, { fg: out ? C.dusk : C.grey, bg }, W - nameWidth - 7);
@@ -144,44 +177,95 @@ export class Scouting {
     const row = rows[this.at];
     if (row) {
       const { skill, reasons, safety } = row.c;
-      canvas.text(1, y, `github.com/${skill.repo}`, { fg: C.sky }, W - 24);
+      // Room for a player on the right, when the window has it.
+      const wide = W >= 76 ? W - SPRITE.width - 4 : W;
+      if (wide < W) this.star(canvas, W - SPRITE.width - 2, y, W, row.slot, this.out.has(skill.id), dt, t);
+      canvas.text(1, y, `github.com/${skill.repo}`, { fg: C.sky }, wide - 24);
       const size = `about ${Math.round(skill.tokens / 100) / 10}k tokens`;
-      canvas.text(W - textWidth(size) - 1, y, size, { fg: skill.tokens > 8000 ? C.coral : C.grey });
+      canvas.text(wide - textWidth(size) - 1, y, size, { fg: skill.tokens > 8000 ? C.coral : C.grey });
       const notes = [...safety.findings.map((f) => `! ${f.message}`), ...(reasons.length ? [`Picked because it is ${reasons.join(', ')}.`.replace('it is mentions', 'it mentions').replace('it is very', 'it is')] : []), skill.description];
-      notes.flatMap((note) => wrap(note, W - 2).map((l, i) => [l, note.startsWith('!') ? C.amber : C.grey, i])).slice(0, detail - 1).forEach(([l, fg], i) => canvas.text(1, y + 1 + i, l, { fg }));
+      notes.flatMap((note) => wrap(note, wide - 2).map((l, i) => [l, note.startsWith('!') ? C.amber : C.grey, i])).slice(0, detail - 1).forEach(([l, fg], i) => canvas.text(1, y + 1 + i, l, { fg }));
     } else canvas.text(1, y, 'No skills fit. You can still set up a crew without extra skills.', { fg: C.grey });
     if (removed.length) canvas.text(1, 3, `Removed as unsafe: ${removed.map((r) => r.id).join(', ')}`, { fg: C.coral }, W - 2);
     drawKeys(canvas, H - 1, [['Enter', 'try them out'], ['d', 'skip tryouts'], ['Space', 'in or out'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']], 1, this.app);
   }
 
-  radar(canvas, W, H, t) {
-    const cx = Math.floor(W / 2);
-    const cy = Math.floor(H / 2) - 1;
-    const r = Math.min(cy - 3, Math.floor(W / 5), 9);
-    const angle = t * 3.2;
-    for (let y = -r; y <= r; y++) {
-      for (let x = -r * 2; x <= r * 2; x++) {
-        const d = Math.hypot(x / 2, y);
-        if (d > r + 0.3) continue;
-        const behind = ((angle - Math.atan2(y, x / 2)) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-        const glow = behind < 1.6 ? 1 - behind / 1.6 : 0;
-        const ring = Math.abs(d - r) < 0.45 || Math.abs(d - r / 2) < 0.35;
-        if (ring) canvas.set(cx + x, cy + y, '·', glow > 0.1 ? C.pitch : C.moss);
-        else if (glow > 0.05) canvas.set(cx + x, cy + y, glow > 0.75 ? '•' : '·', glow > 0.5 ? C.pitch : C.moss);
+  /** The skills run out one by one, through the gate where they are checked. */
+  walkOut(canvas, W, H, t, dt) {
+    this.clock += dt;
+    const { clock, line } = this;
+    const crowd = H >= 24 ? 3 : 1;
+    const ground = Math.min(H - 6, Math.floor(H * 0.7));
+    const feet = ground - SPRITE.height;
+    const gate = Math.max(ARCH + 2, Math.floor(W * 0.3));
+    drawCrowd(canvas, 0, 0, W, crowd, t, this.result ? 0.5 : 0.15);
+    drawBeams(canvas, 0, crowd, t);
+    const title = clip(this.idea, W - 4);
+    canvas.text(Math.floor((W - textWidth(title)) / 2), crowd + 1, title, { fg: C.chalk, bold: true });
+    drawGround(canvas, 0, ground, W, 0);
+
+    // Everyone gets a place behind the gate, closer together when there are many.
+    const step = Math.max(2, Math.min(SPRITE.width + 1, Math.floor((W - gate - ARCH - SPRITE.width - 4) / Math.max(5, line.length - 1))));
+    let through = null;
+    let near = 0;
+    const all = this.result && line.at(-1)?.passed !== undefined;
+    line.forEach((p, i) => {
+      const age = clock - p.go;
+      if (age < 0) return;
+      const goal = W - SPRITE.width - 2 - i * step;
+      const at = Math.min(goal, Math.round(-SPRITE.width + age * PACE));
+      const mid = at + SPRITE.width / 2;
+      if (mid >= gate) {
+        p.passed ??= clock;
+        through = p;
       }
-    }
-    // Every checked skill lights up somewhere on the screen of the radar.
-    this.checked.forEach((name, i) => {
-      const a = i * 2.4;
-      const d = r * (0.35 + ((i * 37) % 60) / 100);
-      const x = Math.round(cx + Math.cos(a) * d * 2);
-      const y = Math.round(cy + Math.sin(a) * d);
-      canvas.text(x, y, `◆ ${name}`, { fg: C.amber }, W - x - 1);
+      near = Math.max(near, 1 - Math.abs(mid - gate) / (ARCH + 2));
+      const pose = at < goal ? 'run' : all || clock - p.passed < 1.2 ? 'cheer' : 'idle';
+      drawPlayer(canvas, at, feet, p.side, pose, t + i * 0.3);
     });
-    const text = `${spin(t)} Scouting ${this.catalog} skills, ${this.checked.length} checked`;
+    // The gate: a light goes up and down in it, and it turns green for each one.
+    const light = near > 0 ? mix(C.moss, C.pitch, near) : C.dusk;
+    const high = Math.max(crowd + 3, feet - 2);
+    for (let x = gate - ARCH; x <= gate + ARCH; x++) canvas.set(x, high, '▀', light);
+    for (let y = high; y < ground; y++) for (const x of [gate - ARCH, gate + ARCH]) canvas.set(x, y, '█', light);
+    const beam = high + 1 + Math.floor((Math.sin(t * 7) * 0.5 + 0.5) * (ground - high - 1.01));
+    if (!all) for (let x = gate - ARCH + 1; x < gate + ARCH; x++) canvas.set(x, beam, '─', near > 0 ? C.pitch : C.moss);
+    if (through && high - 1 > crowd + 1) {
+      const name = `✓ ${through.name}`;
+      canvas.text(Math.max(1, gate - Math.floor(textWidth(name) / 2)), high - 1, flap(name, clock - through.passed), { fg: C.pitch, bold: true }, W - 2);
+    }
+
+    // The result can come before the last players do: never count backwards.
+    this.count = Math.max(this.count, this.result ? line.filter((p) => p.passed !== undefined).length : this.checked.length);
+    const text = `${spin(t)} Scouting ${this.catalog} skills, ${this.count} checked`;
     canvas.text(Math.floor((W - textWidth(text)) / 2), H - 4, text, { fg: C.chalk });
     const slow = 'The first scout downloads the skills. Later ones are instant.';
-    canvas.text(Math.floor((W - slow.length) / 2), H - 3, slow, { fg: C.dusk });
-    drawKeys(canvas, H - 1, [['Esc', 'back']], 1, this.app);
+    if (!this.result && clock > 1.5) canvas.text(Math.floor((W - slow.length) / 2), H - 3, slow, { fg: C.dusk });
+    drawKeys(canvas, H - 1, this.result ? [['Space', 'skip']] : [['Esc', 'back']], 1, this.app);
+    const last = line.at(-1);
+    if (this.result && (!last || clock - last.go > (W - 8) / PACE + 0.7)) {
+      this.show();
+      if (last) this.app.party(W - 14, 6, 30);
+    }
+  }
+
+  /** The chosen skill's player, next to its details: runs in, cheers, or walks off. */
+  star(canvas, x, y, W, slot, out, dt, t) {
+    const id = `${this.at}`;
+    if (this.starred?.id !== id) this.starred = { id, age: 0, out, since: 9 };
+    const s = this.starred;
+    s.age += dt;
+    s.since += dt;
+    if (s.out !== out) Object.assign(s, { out, since: 0 });
+    const from = W + 1;
+    const run = (k) => Math.round(from + (x - from) * Math.min(1, k * k * (3 - 2 * k)));
+    if (out) {
+      const gone = Math.min(1, s.since / 0.8);
+      if (gone < 1) drawPlayer(canvas, run(1 - gone), y, 'plain', 'run', t);
+      else canvas.text(W - 11, y + 2, 'stays home', { fg: C.dusk });
+      return;
+    }
+    const k = Math.min(1, Math.min(s.age, s.since) / 0.45);
+    drawPlayer(canvas, k < 1 ? run(k) : x, y, sideOf(slot.need), k < 1 ? 'run' : Math.min(s.age, s.since) < 1.5 ? 'cheer' : 'idle', t);
   }
 }

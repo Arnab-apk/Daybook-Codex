@@ -13,7 +13,7 @@ import { Home } from '../src/tui/home.js';
 import { Input } from '../src/tui/input.js';
 import { Race } from '../src/tui/race.js';
 import { Room } from '../src/tui/room.js';
-import { Scouting } from '../src/tui/scouting.js';
+import { flap, Scouting } from '../src/tui/scouting.js';
 import { Signing } from '../src/tui/signing.js';
 import { readKeys } from '../src/tui/term.js';
 import { practiceTurn, runTour, Welcome } from '../src/tui/tour.js';
@@ -203,6 +203,50 @@ test('scout: change the line-up, the kind and the extras', async (t) => {
   const { slots, tryouts } = await line;
   assert.equal(tryouts, false);
   assert.deepEqual(slots[0].candidates.map((c) => c.skill.name), ['feel']);
+});
+
+test('scout: skills walk through the gate once, and any key goes to the list', async (t) => {
+  const { app, type, until, screen } = openApp(t);
+  const names = ['look', 'feel', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+  const find = async (choices, onSkill) => {
+    names.forEach((name) => onSkill({ name, covers: ['ui'] }));
+    return { spec: buildSpec('bus times app', choices), scouted: 8, removed: [], slots: [{ need: 'ui', label: 'Screens', candidates: [candidate('look', true), candidate('feel')] }] };
+  };
+  const scouting = new Scouting({ idea: 'bus times app', find, catalog: 8 });
+  const line = app.open(scouting);
+  await until('✓ look');
+  assert.match(screen(), /Scouting 8 skills, [1-8] checked/);
+  assert.doesNotMatch(screen(), /skills scouted/);
+  assert.ok(scouting.moving());
+  type('\x1b[B'); // Down: ends the walk and still moves.
+  await until('8 skills scouted');
+  assert.equal(scouting.at, 1);
+  // Another kind of app: straight to the list this time.
+  type('k');
+  await until('Mobile app');
+  assert.doesNotMatch(screen(), /checked/);
+  // Space takes a player out: they leave the pitch.
+  type(' ');
+  await until('stays home');
+  type('d');
+  assert.deepEqual((await line).slots[0].candidates.map((c) => c.skill.name), ['feel']);
+});
+
+test('scout: calm mode shows the list at once, without letters that turn', async (t) => {
+  const { app, until, screen } = openApp(t, { calm: true });
+  const find = async (choices, onSkill) => {
+    onSkill({ name: 'look', covers: ['ui'] });
+    return { spec: buildSpec('bus times app', choices), scouted: 1, removed: [], slots: [{ need: 'ui', label: 'Screens', candidates: [candidate('look', true)] }] };
+  };
+  app.open(new Scouting({ idea: 'bus times app', find, catalog: 1 }));
+  await until('1 skills scouted');
+  assert.match(screen(), /● look/);
+});
+
+test('letters turn like a station board and end up right', () => {
+  assert.equal(flap('api-design', 0).trim().length <= 5, true);
+  assert.equal(flap('api-design', 1), 'api-design');
+  for (let age = 0; age < 0.3; age += 0.01) assert.equal([...flap('日本 api-design', age)].length, 13);
 });
 
 test('scout: an error is shown and can be tried again', async (t) => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Scouting is a show now: skills run out as players and go through a gate where they are checked, and each skill you look at has its player next to it. Any key skips it, and `--calm` never plays it
+
 ## 0.3.0
 
 - The repository is now github.com/Arnab-apk/crewdraft. Links to the old name, Daybook-Codex, still lead here
