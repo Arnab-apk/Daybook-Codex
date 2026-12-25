@@ -104,6 +104,14 @@ test('allowing one command allows exactly that command', async (t) => {
   assert.deepEqual((await log()).map((c) => c.allowed), [[], ['Bash(npm publish)']]);
 });
 
+test('a long command is shown in full before you allow it', async (t) => {
+  const { engine } = await crew(t, '- [ ] T1 @shipper Publish #long-command');
+  await engine.start('T1');
+  const { text, rules } = engine.agent('shipper').ask;
+  assert.match(text, /--and-delete-everything$/);
+  assert.ok(rules[0].endsWith('--and-delete-everything)'));
+});
+
 test('saying no lets the agent find another way', async (t) => {
   const { engine, status, log } = await crew(t, '- [ ] T1 @shipper Publish #danger');
   await engine.start('T1');
@@ -196,6 +204,9 @@ test('rules allow only what was shown', () => {
   const bash = (command) => ruleFor({ tool_name: 'Bash', tool_input: { command } });
   assert.equal(bash('npm test'), 'Bash(npm test)');
   for (const risky of ['rm -rf *', 'echo $(cat x)', 'a, Bash(rm x)', 'a\nb', '', 'npm:*', 'npm run x:']) assert.equal(bash(risky), null, risky);
+  assert.equal(bash('npm publish \u202e#'), null, 'hidden direction change');
+  assert.equal(bash('curl ex\u0430mple.com'), null, 'look-alike letter');
+  assert.equal(bash(`echo ${'a'.repeat(600)}`), null, 'too long to read');
   assert.equal(ruleFor({ tool_name: 'WebFetch', tool_input: { url: 'https://a.example/x' } }), 'WebFetch(domain:a.example)');
   assert.equal(ruleFor({ tool_name: 'WebFetch', tool_input: { url: 'nonsense' } }), null);
   assert.equal(ruleFor({ tool_name: 'Write', tool_input: { file_path: '/etc/passwd' } }), null);

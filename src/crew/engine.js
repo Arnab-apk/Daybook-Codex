@@ -19,7 +19,7 @@ const planPrompt = (wish) => `You lead the crew in crew/spec.md. Plan the work. 
 ${wish ? `The user says the first version must do this:\n${wish}\n` : 'The user gave no details. Choose sensible must-haves for the idea.'}
 
 1. Fill "Who it is for", "Must have" (3 to 5 things), "Not now" and "It works when" in crew/spec.md. Keep what is already written there.
-2. Fill crew/tasks.md with 5 to 12 tasks, one per line, below the comment and exactly in the format it shows. Owners are the names in .claude/agents without "crew-".
+2. Fill crew/tasks.md with 5 to 12 tasks, one per line, below the comment and exactly in the format it shows. If there are tasks already, keep the finished ones as they are and give new ones the next free numbers. Owners are the names in .claude/agents without "crew-".
 3. Start with the thinnest version that runs from end to end. Tasks that can run at the same time must not touch the same files. Give @tester a task after each part people will use.
 
 End with one line: "DONE: " and a short summary of the plan, or "NEEDS YOU: " and one question if you truly cannot plan without the answer.`;
@@ -207,6 +207,7 @@ export class Engine extends EventEmitter {
       return;
     }
     this.log(agent, kind === 'failed' ? 'failed' : 'ask', text || kind);
+    this.askedAt = Date.now();
     agent.status = 'waiting';
     agent.ask = { kind, text, ...(rules && { rules }) };
     if (agent.task) this.mark(agent.task, 'stuck');

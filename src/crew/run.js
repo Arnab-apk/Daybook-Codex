@@ -37,6 +37,13 @@ export function describeTool(name, input = {}, cwd = process.cwd()) {
   }
 }
 
+/** Like describeTool, but never shortened: people approve what they read here. */
+function describeAsk({ tool_name: name, tool_input: input = {} }, cwd) {
+  if (typeof input.command === 'string') return `runs ${input.command.slice(0, 4000)}`;
+  if (name === 'WebFetch') return `opens pages on ${String(input.url).slice(0, 2000)}`;
+  return describeTool(name, input, cwd);
+}
+
 /**
  * The narrowest rule that allows one refused action, or null when a rule could
  * mean more than what was shown. `*` in a rule is a wildcard, and brackets and
@@ -47,7 +54,9 @@ export function ruleFor({ tool_name: tool, tool_input: input = {} }) {
     const command = input.command ?? '';
     // Windows may start Claude Code through cmd, which changes " and %.
     const unsafe = process.platform === 'win32' ? /[*()[\],\r\n\\"%^&|<>]|:$/ : /[*()[\],\r\n\\]|:$/;
-    return command && command.length < 500 && !unsafe.test(command) ? `${tool}(${command})` : null;
+    // Plain letters only. A hidden or look-alike character could make the
+    // command on screen differ from the one that runs.
+    return command && command.length < 500 && /^[\x20-\x7E]+$/.test(command) && !unsafe.test(command) ? `${tool}(${command})` : null;
   }
   if (tool === 'WebFetch') {
     try {
@@ -135,7 +144,7 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
       const outcome = readOutcome(result.result);
       if (outcome.kind !== 'done' && denials.size) {
         const wanted = [...denials.values()];
-        return end({ kind: 'permission', text: wanted.map((d) => describeTool(d.tool_name, d.tool_input, cwd)).join('; '), wanted, rules: wanted.map(ruleFor) });
+        return end({ kind: 'permission', text: wanted.map((d) => describeAsk(d, cwd)).join('\n'), rules: wanted.map(ruleFor) });
       }
       end(outcome);
     });

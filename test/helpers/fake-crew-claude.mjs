@@ -48,6 +48,7 @@ if (/#signed-out/.test(story)) end('Not signed in. Run /login', { is_error: true
 if (/#silent-crash/.test(story)) process.exit(2);
 if (/#ask/.test(story) && !/blue/.test(story)) end('I looked.\nNEEDS YOU: Which colour should the button be?');
 if (/#danger/.test(story) && !allowed.includes('Bash(npm publish)') && !/said no/.test(story)) end('I could not publish.', { permission_denials: [{ tool_name: 'Bash', tool_input: { command: 'npm publish' } }] });
+if (/#long-command/.test(story)) end('No.', { permission_denials: [{ tool_name: 'Bash', tool_input: { command: `npm run deploy ${'x'.repeat(200)} --and-delete-everything` } }] });
 if (/#wild/.test(story)) end('I could not clean up.', { permission_denials: [{ tool_name: 'Bash', tool_input: { command: 'rm -rf build/*' } }] });
 if (/#quiet/.test(story)) end('I think that is everything.');
 if (/#costly/.test(story) && !/Carry on/.test(prompt)) end('', { subtype: 'error_max_budget_usd', is_error: true, cost: 1 });
