@@ -67,7 +67,8 @@ not make the team.** Every preloaded skill costs context on every run.
 - A permutation test compares the runs. With 5 runs a side, a skill that changes
   nothing is drafted by luck about 8% of the time, and a true 30-point gain is
   found about 92% of the time (measured on 2,000 made-up tryouts).
-- Rounds are interleaved, so stopping at the budget leaves balanced data.
+- One job is finished before the next starts, so a small budget still gives a
+  few clear answers. Within a job the sides take turns.
 
 ### Safety
 

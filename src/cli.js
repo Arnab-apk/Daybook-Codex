@@ -3,23 +3,28 @@ import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD_FILE, checkInstalled, openCard } from './card.js';
+import { Engine } from './crew/engine.js';
+import { PERMISSIONS } from './crew/run.js';
 import { buildPicks, draftCrew, loadCrew } from './flow.js';
+import { isRepo } from './skills.js';
 import { loadCatalog, loadSource, scout } from './scout.js';
 import { planHeats, runHeats } from './tryout/heats.js';
 import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
 
 ${bold('Usage')}
-  npx crewdraft "food waste app for hostels"
+  npx crewdraft                                  Open the app
+  npx crewdraft "food waste app for hostels"     Start with an idea
 
 ${bold('Commands')}
-  "idea"            Scout, try out and draft a crew into this folder
+  tour              Take the one-minute tour. Free
+  open              Open the control room of the crew in this folder
   scout "idea"      Only find skills that fit. Free, changes nothing
   tryout "idea"     Find skills and test them. Changes nothing
   use <card>        Set up a crew from a card: a file, a link or owner/repo
@@ -39,7 +44,14 @@ ${bold('Tryouts')} (these use Claude Code, so they use your plan or credits)
   --model <model>      Default sonnet
   --parallel <n>       Runs at the same time, 1 to 8. Default 3
 
+${bold('Crew')}
+  --crew-model <m>     Model for the crew. Default: your Claude Code default
+  --permission <mode>  auto (Claude Code reviews each action), acceptEdits or
+                       manual. Default auto
+
 ${bold('Other')}
+  --plain              Simple text instead of the full-screen app
+  --calm               No animations. CREWDRAFT_CALM=1 does the same
   --dir <folder>       Where to set up the crew. Default: here
   --force              Replace files that are already there
   -y, --yes            Accept the suggestions, ask nothing
@@ -59,6 +71,10 @@ const OPTIONS = {
   budget: { type: 'string', default: '5' },
   model: { type: 'string', default: 'sonnet' },
   parallel: { type: 'string', default: '3' },
+  'crew-model': { type: 'string' },
+  permission: { type: 'string', default: 'auto' },
+  plain: { type: 'boolean', default: false },
+  calm: { type: 'boolean', default: false },
   dir: { type: 'string', default: '.' },
   force: { type: 'boolean', default: false },
   yes: { type: 'boolean', short: 'y', default: false },
@@ -220,7 +236,7 @@ async function setUp(dir, spec, picks, flags) {
   if (flags.json) return say(JSON.stringify({ spec, crew: crew.map((r) => ({ id: r.id, skills: r.skills.map((s) => s.id) })), written }, null, 2));
   showCrew(crew, picks);
   say(`\n${green(`Wrote ${written.length} files`)} to ${target}`);
-  say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}`);
+  say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}, or run ${bold('npx crewdraft')} for the control room`);
 }
 
 async function ideaCommand(command, idea, flags) {
@@ -300,6 +316,25 @@ async function checkCommand(flags) {
   if (states.some((s) => s.state !== 'ok')) process.exitCode = 1;
 }
 
+async function appCommand(command, idea, flags) {
+  if (!PERMISSIONS.includes(flags.permission)) throw new UsageError(`--permission must be one of: ${PERMISSIONS.join(', ')}`);
+  if (flags['crew-model'] && !/^[\w.@:/-]{1,80}$/.test(flags['crew-model'])) throw new UsageError('--crew-model does not look like a model name.');
+  const { rounds, budget, parallel, model } = tryoutOptions(flags);
+  tryoutPlan([], await loadTasks(), flags);
+  if (idea) buildSpec(idea, { kind: flags.kind, stack: flags.stack });
+  if (command === 'open' && !Engine.hasCrew(flags.dir)) throw new UsageError(`There is no crew in ${path.resolve(flags.dir)}. Start one with: crewdraft "your idea"`);
+  for (const repo of flags.source) if (!isRepo(repo)) throw new UsageError(`--source needs a GitHub repo like owner/name, not "${clean(repo)}".`);
+  const { startApp } = await import('./tui/start.js');
+  const options = {
+    dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
+    only: flags.only?.split(',').map((n) => n.trim()), rounds, budget, parallel, model,
+    crewModel: flags['crew-model'], permission: flags.permission,
+    calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
+  };
+  const last = await startApp(options, { tour: command === 'tour', idea });
+  if (last) say(last);
+}
+
 export async function main(argv) {
   let parsed;
   try {
@@ -309,9 +344,19 @@ export async function main(argv) {
   }
   const { values: flags, positionals } = parsed;
   if (flags.version) return say(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
-  if (flags.help || !positionals.length) return say(HELP);
+  if (flags.help) return say(HELP);
 
   const [first, ...rest] = positionals;
+  const isIdea = first && !COMMANDS.includes(first);
+  // The app needs a real terminal. Pipes, scripts and --yes get plain text.
+  const full = isInteractive() && process.env.TERM !== 'dumb' && !flags.plain && !flags.yes && !flags.json;
+  if (first === 'tour' || first === 'open' || !first || (isIdea && full && flags.tryouts && positionals.join(' ').trim().includes(' '))) {
+    if (!full) {
+      if (first) throw new UsageError(`"crewdraft ${first}" needs a normal terminal window.`);
+      return say(HELP);
+    }
+    return appCommand(first, isIdea ? positionals.join(' ') : '', flags);
+  }
   if (!COMMANDS.includes(first)) {
     const idea = positionals.join(' ');
     if (!idea.trim().includes(' ')) throw new UsageError(`"${clean(idea)}" is not a command. For an idea, use a few words: crewdraft "food waste app for hostels"`);
