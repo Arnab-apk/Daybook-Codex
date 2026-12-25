@@ -1,12 +1,12 @@
 # CrewDraft design
 
-Status: second version (Levels 1 to 3, Claude Code and Codex).
+Status: version 0.4 (Levels 1 to 3, with Claude Code, Codex and OpenCode).
 
 ## What it is
 
 `crewdraft "your idea"` finds agent skills that fit the idea, makes them
-compete on small tasks, and sets up a crew from the winners. Claude Code or
-Codex runs each agent.
+compete on small tasks, and sets up a crew from the winners. Claude Code,
+Codex or OpenCode runs each agent.
 
 First users: hackathon builders. They start from an idea, not a repo, and have
 no time to compare hundreds of skills.
@@ -32,7 +32,7 @@ without it does not make the team.** Every preloaded skill costs context on ever
 
 - Building the app end to end without you. You start the crew and approve what it does.
 - A public leaderboard.
-- Harnesses other than Claude Code and Codex.
+- Tryouts on harnesses other than Claude Code and Codex.
 
 ## What would make it a failure
 
@@ -146,6 +146,15 @@ Skills from online are found through the `skills` program of skills.sh, at one v
 
 Form counts finished tasks for each skill: passed at the first try, later, or lost. The chance to pass starts at one half and moves with each checked task, `(first + 2) / (checked + 4)`, so one lucky task changes little. It moves a suggestion by one point at most, and only after three checked tasks, because an agent's result depends on much more than its skill.
 
+### Talking
+
+We do not record. The words come from the dictation of the computer, which types them like a keyboard, and `term.js` tells them from key presses because whole words arrive at once. They count only in a text field.
+
+- **The bars are real or not there.** On Windows a small PowerShell program reads the peak meter of the usual microphone (`IAudioMeterInformation`), a number that exists while some program listens. It opens no sound itself. Other systems have no such number without recording, so there are no bars.
+- **Agents talk with the computer's own voice**: System.Speech, `say` or `espeak-ng`. The speech goes to a temporary file first. We work out its loudness in steps of 50 ms and play it, so the bars fit the sound.
+- **What an agent says is data.** It reaches the voice as input, never as part of a command, and without the signs that are orders for `say`. A command that waits for a yes is not read aloud, because a yes needs eyes.
+- **It must not talk to itself.** Dictation that still listens hears the agent. While an agent talks, and a moment after, words that arrive at once are left out. It waits while you are speaking or in the middle of a message.
+
 ### Keeping part of a plan
 
 The spending limit is about money. A plan has another limit, shared with everything
@@ -206,6 +215,9 @@ work, and an agent could move your branches from there.
 runs it itself. It runs outside every sandbox, so where it comes from matters more
 than anything else here.
 
+- **They follow every change that was asked for**: after a task, and after a
+  message that changed a file outside `crew/`. The second has no line in the task
+  list, so it can fail and be repaired, but proves nothing about a task.
 - **Only the user adds checks**, with a flag or on the screen. The list is kept in
   the cache. Crew cards, `crew/` and `package.json` can only be the source of an
   idea that is shown and not chosen.
@@ -215,9 +227,6 @@ than anything else here.
   not proof.
 - **With own copies, what was checked is what arrives.** The newest project goes
   into the copy first, then a picture is taken, then the checks run, and that
-- **They follow every change that was asked for**: after a task, and after a
-  message that changed a file outside `crew/`. The second has no line in the task
-  list, so it can fail and be repaired, but proves nothing about a task.
   picture is brought in. If the project changed meanwhile, it is done once more.
   After that we bring it in and say that the last changes were not checked.
 - **A mark in the task list is not enough.** While an agent works on a task, a

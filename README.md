@@ -166,7 +166,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `+` `-` | Raise or lower the spending limit |
 | `l` | Keep part of your plan free, and choose when to switch tools |
 | `/` | Type a command instead, like `/tell backend use SQLite` |
-| `Ctrl+T` | Speak instead of typing |
+| `Ctrl+T` | Speak instead of typing, and hear the answer |
 | `?` `q` | All keys, or quit |
 
 The mouse works too: click an agent, a task or a key, and scroll to read back. Hold `Shift` to select text.
@@ -202,7 +202,21 @@ Press `/` in the control room. A list opens and gets shorter while you type. `Ta
 - `/budget $5` for Claude Code, `/budget 500k` for Codex
 - `/limits 20` keeps 20% of your plan free
 
-Press `Ctrl+T` in any text field to speak. In the control room it opens a message to the chosen agent. CrewDraft does not listen itself: it uses the dictation of your computer. On Windows it opens voice typing for you, which needs the internet and sends your voice to Microsoft. On a Mac, press your dictation key when it asks. Nothing is sent until you press `Enter`, and spoken words can never answer an agent's question by accident.
+### Talk with the crew
+
+Press `Ctrl+T` in any text field to speak. In the control room it opens a message to the chosen agent. An agent that you spoke to answers aloud, and bars show whose voice it is:
+
+```text
+● ▄▆▄▃▁▃▅▄▇▁▇▃▄▁▃▄▅▆▅▇▃▅▁▂▃ Speak now. Then press Enter. Esc ends voice typing.
+● Lead ▆▅█▄█▇▆▇▁▅▁▄▆▄█▄██▆█▂▆▃▂▅ Esc stops it.
+```
+
+`/talk` or `--talk` reads every answer and question aloud, also when you typed. `/talk` again, or `--mute`, makes the crew quiet.
+
+- **Your words:** CrewDraft does not record you. It uses the dictation of your computer. On Windows it opens voice typing for you, which needs the internet and sends your voice to Microsoft. On a Mac, press your dictation key when it asks.
+- **Your bars:** they show how loud your microphone really is, which Windows tells without giving the sound away. macOS and Linux do not tell, so there you see bars only when an agent talks.
+- **Their voice:** it comes with your computer, so it is free and works offline. On Linux it needs `espeak-ng`.
+- **Nothing happens by ear:** nothing is sent until you press `Enter`, and spoken words can never answer an agent's question. When an agent wants to run something, it says so, and you read it on the screen. While an agent talks, what the microphone hears is left out.
 
 ### Use it without a subscription
 
@@ -262,6 +276,7 @@ Press `v`. Choose a file with `↑` `↓` and go to older changes with `←`. `u
 
 Press `k` in the control room and choose what must pass, such as `npm test`. Or start with `crewdraft open --check "npm test"`. When an agent says it is done, CrewDraft runs your checks itself. Only then the task gets its `✓`.
 
+- They also run after a message that made an agent change files. `n` leaves it as it is.
 - When a check fails, the task gets a `×`, you see the last lines of the output, and tasks that depend on it do not start.
 - `y` gives the agent one more turn to fix it. `r` runs the check again for free, for when you fixed it yourself.
 - To let agents try again without you, press `+` in the same screen or use `--repairs 2`. At most 3 times for each task, and only while a turn still fits in your limit.
@@ -276,7 +291,6 @@ Choose checks once the project has some tests. A passing check is evidence, not 
 Press `i` in the control room, or start with `crewdraft open --isolate`. From then on each new task works in its own copy of the project. CrewDraft remembers the choice for this crew.
 
 - Nobody sees the work until the task is done. Then it is put into your project.
-- They also run after a message that made an agent change files. `n` leaves it as it is.
 - What you or another agent changed in the meantime is kept. If both changed the same lines, your project is not touched. The agent has a `?` and you choose: `y` lets it merge both in its copy, `n` drops its work.
 - If a task fails, is stopped or CrewDraft closes, the unfinished work stays in the copy. Dropped work stays in the list under `v`, and `u` brings it back.
 - A copy starts from your files as they are now, saved in git or not. Files that git ignores, such as `.env`, are not copied in and not brought back.
@@ -382,7 +396,7 @@ crewdraft accounts                                          # connect, and see w
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| `--agent <name>` | `claude` or `codex` runs the crew, and the tryouts if there are any | what you chose before. Tryouts: Claude Code |
+| `--agent <name>` | `claude`, `codex` or `opencode` runs the crew. The first two also do the tryouts, if there are any | what you chose before. Tryouts: Claude Code |
 | `--crew-model <name>` | Model for the crew | the tool's own |
 | `--effort <level>` | How hard the model thinks: one of its levels, or `auto` | what the tool picks |
 | `--permission <mode>` | `auto`, `acceptEdits` or `manual` | `auto` |
@@ -401,14 +415,15 @@ crewdraft accounts                                          # connect, and see w
 | `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
 | `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
 | `--budget <usd>` | Limit for Claude Code, in dollars | 5 |
-| `--token-budget <n>` | Limit for Codex, in tokens, like `500k` | `2M` |
+| `--token-budget <n>` | Limit for Codex and OpenCode, in tokens, like `500k` | `2M` |
 | `--model <name>` | Model for the tryouts | `sonnet`, or the one Codex picks |
 | `--parallel <n>` | Tryout runs at the same time, 1 to 8 | 3 |
 | `--dir <folder>` | Work in this folder | here |
 | `--force` | Replace files that are already there | |
 | `--plain` | Plain text, no full-screen app | |
 | `--calm` | No animations | |
-| `--mute` | No sound when an agent needs you | |
+| `--mute` | No sound when an agent needs you, and no voice | |
+| `--talk` | The crew reads its answers and questions aloud | only when you spoke to it |
 | `-y`, `--yes` | Accept the suggestions, ask nothing | |
 | `--json` | Print the result as JSON | |
 

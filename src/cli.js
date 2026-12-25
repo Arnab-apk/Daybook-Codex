@@ -84,7 +84,8 @@ ${bold('Crew')}
 ${bold('Other')}
   --plain              Simple text instead of the full-screen app
   --calm               No animations. CREWDRAFT_CALM=1 does the same
-  --mute               No sound when an agent needs you
+  --mute               No sound when an agent needs you, and no voice
+  --talk               The crew reads its answers and questions aloud
   --dir <folder>       Where to set up the crew. Default: here
   --force              Replace files that are already there
   -y, --yes            Accept the suggestions, ask nothing
@@ -121,6 +122,7 @@ const OPTIONS = {
   plain: { type: 'boolean', default: false },
   calm: { type: 'boolean', default: false },
   mute: { type: 'boolean', default: false },
+  talk: { type: 'boolean', default: false },
   dir: { type: 'string', default: '.' },
   force: { type: 'boolean', default: false },
   yes: { type: 'boolean', short: 'y', default: false },
@@ -409,7 +411,7 @@ async function appCommand(command, idea, flags) {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, parallel, testOn, model: flags.model,
     budget: usd, tokenBudget: tokens, mode: flags.mode, isolate: flags.isolate, keep: flags.keep, hop: flags.switch, checks: flags.check, repairs: flags.repairs, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
-    harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, effort: flags.effort ?? null, permission: flags.permission, mute: flags.mute,
+    harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, effort: flags.effort ?? null, permission: flags.permission, mute: flags.mute, talk: flags.talk,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
   const last = await startApp(options, { tour: command === 'tour', accounts: command === 'accounts', idea });

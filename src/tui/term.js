@@ -125,6 +125,7 @@ export class Terminal {
     // Two letters can be quick fingers, but then a yes still has to come alone.
     const letters = keys.filter((k) => k.name !== 'paste' && /^\p{L}$/u.test(k.text ?? ''));
     if (new Set(letters.map((k) => k.name)).size > 1) for (const key of keys) key.burst = keys.length > 2 || key.name === 'y';
+    if (keys.length > 1) for (const key of keys) key.crowd = true;
     for (const key of keys) if (this.active) this.onKey(key);
   }
 

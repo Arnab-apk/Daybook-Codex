@@ -9,7 +9,7 @@ const ROWS = [
   ['Answer an agent'],
   ['Space', 'Go to the next one that needs you'],
   ['y  n', 'Yes or no to what it asks'],
-  ['m', 'Message it, even while it works. Ctrl+T to speak it'],
+  ['m', 'Message it, even while it works. Ctrl+T to speak, and it answers aloud'],
   ['o', 'Open its full session in Claude Code, Codex or OpenCode'],
   ['Look closer'],
   ['t  w', 'Token usage and cache hits. Skills, ranked live'],

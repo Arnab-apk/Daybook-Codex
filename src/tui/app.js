@@ -2,14 +2,26 @@
 // says it is moving, and otherwise sleeps.
 import { C } from './colour.js';
 import { Confetti } from './art.js';
-import { startDictation } from '../voice.js';
+import { sayAloud, startDictation } from '../voice.js';
 
 const FRAME = 1000 / 15;
 export const HASTY = 400;
+/** A microphone that says nothing at all for this long is not on. */
+const DEAF = 6000;
+/** Dictation writes down what it heard a moment later. */
+const ECHO = 1500;
+const BARS = ' ▁▂▃▄▅▆▇█';
+
+/** Sound as bars, the newest on the right. Speech is quiet on paper, so it is stretched. */
+export const bars = (levels, width) => Array.from({ length: width }, (_, i) => {
+  const level = levels[levels.length - width + i] ?? 0;
+  return BARS[level > 0.004 ? Math.max(1, Math.min(8, Math.round(Math.sqrt(level) * 10))) : 1];
+}).join('');
 
 export class App {
-  constructor(term, { calm = false, mute = false, speak = startDictation } = {}) {
-    Object.assign(this, { term, calm, mute, speak, voice: null, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
+  /** talk: 'auto' reads answers aloud when you asked aloud, 'on' always, 'off' never. */
+  constructor(term, { calm = false, mute = false, talk = mute ? 'off' : 'auto', speak = startDictation, aloud = sayAloud } = {}) {
+    Object.assign(this, { term, calm, mute, talk, speak, aloud, voice: null, talking: null, lines: [], echo: 0, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
     term.onKey = (key) => this.key(key);
     term.onResize = () => this.redraw();
   }
@@ -42,12 +54,18 @@ export class App {
     if (key.name === 'click') return this.click(key);
     // Spoken words are for a text field. Without one they must not press keys.
     if (key.burst && !this.view?.input) return;
+    if (key.text && key.name !== 'paste' && (this.talking || performance.now() < this.echo)) {
+      // Dictation that still listens would write down what the agent says.
+      if (key.crowd) return;
+      this.quiet();
+    }
+    if (this.talking && key.name === 'esc') return this.quiet();
     if (this.voice && key.name === 'esc') return this.hush();
     if (key.name === 'ctrl-t') return this.dictate();
     // A second tap on Enter must not answer a question you have not read.
     const hasty = this.view?.careful && ['enter', 'y'].includes(key.name) && performance.now() - this.view.since < HASTY;
     if (!hasty) this.view?.key?.(key);
-    if (this.voice && !this.view?.input) this.voice = null;
+    if (this.voice && !this.view?.input) this.hush();
     this.redraw();
   }
 
@@ -55,14 +73,70 @@ export class App {
   async dictate() {
     if (!this.view?.input) this.view?.listen?.();
     if (!this.view?.input) return;
-    const voice = (this.voice = { say: 'Voice typing is starting.' });
+    this.quiet();
+    this.hush();
+    const ear = new AbortController();
+    const voice = (this.voice = { say: 'Voice typing is starting.', levels: [], ear, heard: performance.now() });
     this.redraw();
-    voice.say = await this.speak();
+    const onLevel = (level) => {
+      if (this.voice !== voice) return;
+      if (level) voice.heard = performance.now();
+      if (level > 0.05) voice.loud = performance.now();
+      voice.levels = [...voice.levels.slice(-99), level];
+      if (!this.calm) this.redraw();
+    };
+    voice.say = await this.speak({ onLevel, signal: ear.signal });
+    voice.heard = performance.now();
     this.redraw();
   }
 
+  /** Ends voice typing. */
   hush() {
+    this.voice?.ear.abort();
     this.voice = null;
+    this.redraw();
+  }
+
+  /**
+   * Reads something aloud for an agent, one after the other, and never while
+   * you are speaking or in the middle of a message. `still` says whether it is
+   * worth saying when its turn comes.
+   */
+  tell(line) {
+    if (this.talk === 'off') return;
+    this.lines = [...this.lines.filter((l) => l.who !== line.who), line].slice(-3);
+    this.nextLine();
+  }
+
+  async nextLine() {
+    clearTimeout(this.wait);
+    if (this.talking) return;
+    this.lines = this.lines.filter((l) => l.still?.() ?? true);
+    if (!this.lines.length) return;
+    if (this.voice && (this.view?.input?.value || performance.now() - (this.voice.loud ?? -Infinity) < ECHO)) return void (this.wait = setTimeout(() => this.nextLine(), 400));
+    const line = this.lines.shift();
+    const stop = new AbortController();
+    const talking = (this.talking = { ...line, levels: [], stop });
+    const onLevel = (level) => {
+      talking.levels = [...talking.levels.slice(-99), level];
+      if (!this.calm && this.talking === talking) this.redraw();
+    };
+    this.redraw();
+    const said = await this.aloud(line.text, { onLevel, signal: stop.signal, voice: line.voice });
+    // It may have been stopped, and something else may be talking by now.
+    if (this.talking === talking) this.talking = null;
+    if (said) this.echo = performance.now() + ECHO;
+    this.redraw();
+    this.nextLine();
+  }
+
+  /** Stops what is being read aloud, and forgets what was still to come. */
+  quiet() {
+    clearTimeout(this.wait);
+    this.lines = [];
+    if (this.talking) this.echo = performance.now() + ECHO;
+    this.talking?.stop.abort();
+    this.talking = null;
     this.redraw();
   }
 
@@ -120,11 +194,7 @@ export class App {
     } else {
       this.view.draw(canvas, { t: this.calm ? 0 : this.clock, dt: this.calm ? 10 : dt, now: Date.now() });
       this.confetti.draw(canvas);
-      if (this.voice) {
-        canvas.fill(0, canvas.height - 1, canvas.width, 1, C.night);
-        const x = canvas.text(1, canvas.height - 1, '●', { fg: C.coral, bg: C.night, bold: true });
-        canvas.text(x + 1, canvas.height - 1, `${this.voice.say} Then press Enter. Esc ends voice typing.`, { fg: C.chalk, bg: C.night }, canvas.width - x - 2);
-      }
+      this.sound(canvas);
     }
     this.term.flush();
     const moving = !this.calm && (this.confetti.active || this.view.moving?.());
@@ -134,7 +204,27 @@ export class App {
     else if (!this.timer) this.timer = setTimeout(() => this.frame(), wait);
   }
 
+  /** The last row, while somebody speaks: whose sound it is, and what ends it. */
+  sound(canvas) {
+    const { voice, talking } = this;
+    if (!voice && !talking) return;
+    const y = canvas.height - 1;
+    const bg = C.night;
+    canvas.fill(0, y, canvas.width, 1, bg);
+    const fg = talking ? talking.colour ?? C.sky : C.coral;
+    let x = canvas.text(1, y, '●', { fg, bg, bold: true }) + 1;
+    if (talking) x = canvas.text(x, y, talking.title, { fg, bg, bold: true }) + 1;
+    const { levels } = talking ?? voice;
+    // Only where the computer tells how loud it is. Bars that are made up say nothing.
+    if (levels.length && !this.calm) x = canvas.text(x, y, bars(levels, Math.max(8, Math.min(32, Math.floor(canvas.width / 4)))), { fg, bg }) + 1;
+    const silent = !talking && levels.length && performance.now() - voice.heard > DEAF;
+    const words = talking ? 'Esc stops it.' : silent ? 'No sound from your microphone. Ctrl+T starts it again.' : `${voice.say} Then press Enter. Esc ends voice typing.`;
+    canvas.text(x, y, words, { fg: C.chalk, bg }, canvas.width - x - 1);
+  }
+
   stop() {
+    this.hush();
+    this.quiet();
     clearTimeout(this.timer);
     this.timer = null;
     // Open screens may hold timers, which would keep the program running.

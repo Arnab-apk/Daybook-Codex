@@ -20,9 +20,9 @@ export function fakeTerminal(width = 110, height = 32, env = { COLORTERM: 'truec
   };
 }
 
-export function openApp(t, { width, height, calm = false, speak = async () => 'Speak now.' } = {}) {
+export function openApp(t, { width, height, calm = false, speak = async () => 'Speak now.', aloud = async () => true, talk } = {}) {
   const fake = fakeTerminal(width, height);
-  const app = new App(fake.term, { calm, speak });
+  const app = new App(fake.term, { calm, speak, aloud, talk });
   fake.term.enter();
   t.after(() => {
     app.stop();

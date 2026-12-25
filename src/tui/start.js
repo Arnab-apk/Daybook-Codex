@@ -110,7 +110,7 @@ const total = (engine) => {
 
 /** options: the parsed flags. first: 'home', 'tour' or an idea to start with. */
 export async function startApp(options, { tour = false, accounts = false, idea = '', term = new Terminal() } = {}) {
-  const app = new App(term, { calm: options.calm, mute: options.mute });
+  const app = new App(term, { calm: options.calm, mute: options.mute, ...(options.talk && { talk: 'on' }) });
   // Little files that remember what you have seen before.
   const once = async (name, show) => {
     const mark = path.join(cacheDir(), name);

@@ -44,6 +44,14 @@ export const COMMANDS = [
     },
   },
   { name: 'voice', about: 'Speak a message instead of typing it', run: (room) => (room.ask('message'), room.app.dictate()) },
+  {
+    name: 'talk', about: 'Hear the crew: read every answer aloud, or stop that', run: (room) => {
+      const { app, engine } = room;
+      app.talk = app.talk === 'on' ? 'off' : 'on';
+      app.quiet();
+      engine.say(app.talk === 'on' ? 'The crew reads its answers and questions aloud now. Esc stops one. /talk makes it quiet.' : 'The crew is quiet now. /talk brings its voice back.');
+    },
+  },
   { name: 'skills', about: 'Rank the skills live, change them, find new ones', run: key('w') },
   { name: 'changes', about: 'See what an agent changed, and undo it', run: key('v') },
   { name: 'checks', about: 'Choose what must pass before a task is done', run: key('k') },

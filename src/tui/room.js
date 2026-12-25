@@ -5,7 +5,7 @@ import { LEAD, pace } from '../crew/engine.js';
 import { openSession } from '../crew/session.js';
 import { HARNESSES, modelName } from '../harness/index.js';
 import { Accounts } from './accounts.js';
-import { drawKeys, HASTY } from './app.js';
+import { bars, drawKeys, HASTY } from './app.js';
 import { spin } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
 import { Changes } from './changes.js';
@@ -64,12 +64,13 @@ const ANSWERS = {
 
 export class Room {
   constructor(engine, { name = '', coach = null } = {}) {
-    Object.assign(this, { engine, name, coach, agentAt: 0, taskAt: 0, scroll: 0, input: null, quitting: false, cheers: new Map(), done: new Set(), waiting: new Set(), readable: true });
+    Object.assign(this, { engine, name, coach, agentAt: 0, taskAt: 0, scroll: 0, input: null, quitting: false, cheers: new Map(), done: new Set(), waiting: new Set(), asked: new Set(), said: new Map(), readable: true });
   }
 
   opened() {
     for (const t of this.engine.tasks) if (t.status === 'done') this.done.add(t.id);
     for (const a of this.engine.agents) if (a.ask) this.waiting.add(a.id);
+    for (const a of this.engine.agents) this.said.set(a.id, this.latest(a));
     const waiting = this.engine.agents.findIndex((a) => a.ask);
     this.agentAt = waiting >= 0 ? waiting : 0;
     const dress = () => this.engine.agents.forEach((a) => wear(a.id, a.base));
@@ -78,6 +79,7 @@ export class Room {
       dress();
       this.celebrate();
       this.callOut();
+      this.narrate();
       this.invite();
       this.app.redraw();
     };
@@ -88,6 +90,7 @@ export class Room {
   }
 
   closed() {
+    this.app.quiet?.();
     clearInterval(this.watch);
     this.engine.off('change', this.onChange);
   }
@@ -128,10 +131,34 @@ export class Room {
   callOut() {
     const { engine, app } = this;
     const asking = engine.agents.filter((a) => a.ask);
-    if (!this.coach && asking.some((a) => !this.waiting.has(a.id))) app.alert?.();
+    if (!this.coach && asking.some((a) => !this.waiting.has(a.id) && !this.heard(a))) app.alert?.();
     this.waiting = new Set(asking.map((a) => a.id));
     const what = asking.length ? `${asking.map((a) => a.title).join(', ')} ${asking.length === 1 ? 'needs' : 'need'} you` : engine.working.length ? `${engine.working.length} working` : 'ready';
     app.term?.title?.(`CrewDraft: ${what}`);
+  }
+
+  /** The last thing an agent said that is worth hearing: what it asks, or what it finished. */
+  latest(agent) {
+    return agent.ask ?? agent.feed.findLast((f) => f.kind === 'done') ?? null;
+  }
+
+  /** Whether you hear this agent: always, or because you spoke to it. */
+  heard(agent) {
+    return this.app.talk === 'on' || (this.app.talk === 'auto' && this.asked.has(agent.id));
+  }
+
+  /** Reads new answers and questions aloud. A command is for your eyes, not for your ears. */
+  narrate() {
+    this.engine.agents.forEach((agent, i) => {
+      const now = this.latest(agent);
+      if (now === (this.said.get(agent.id) ?? null)) return;
+      this.said.set(agent.id, now);
+      if (!now || !this.heard(agent)) return;
+      const { ask, title } = agent;
+      const reply = this.asked.delete(agent.id) && !ask && agent.feed.findLast((f) => f.kind === 'text')?.text.split('\n').filter((line) => !ENDING.test(line)).join('\n').trim();
+      const text = !ask ? reply || now.text : ask.kind === 'question' ? ask.text : ['permission', 'newcheck'].includes(ask.kind) ? `${title} wants your OK. Read it on the screen first.` : `${title} ${(ANSWERS[ask.kind] ?? ANSWERS.stopped).title}.`;
+      this.app.tell?.({ who: agent.id, title, text, voice: i, colour: kitFor(agent.id).shirt, still: () => !ask || agent.ask === ask });
+    });
   }
 
   /** Asks once to connect an account that this crew needs. */
@@ -288,6 +315,8 @@ export class Room {
     else if (key.name === 'enter') {
       if (input.mode === 'message' && !input.value.trim()) return;
       this.input = null;
+      // Who is asked aloud answers aloud.
+      if (this.app.voice) this.asked.add(input.mode === 'plan' ? LEAD : input.agent);
       if (input.mode === 'plan') this.plan(input.value);
       else this.engine.message(input.agent, input.value);
       // While you speak, the next message is one breath away.
@@ -302,6 +331,8 @@ export class Room {
     if (this.coach) return engine.say(`In a real crew this opens the full ${title} session.`);
     if (agent.status === 'working') return engine.say(`${agent.title} is busy. Press s to stop it first.`);
     if (!agent.session) return engine.say(`${agent.title} has no session yet.`);
+    this.app.quiet();
+    this.app.hush();
     const error = await this.app.term.lend(() => openSession(engine.place(agent), agent));
     engine.say(error ?? `Back from ${agent.title}'s session.`);
     engine.refresh();
@@ -418,10 +449,11 @@ export class Room {
       const bg = chosen ? C.night : undefined;
       if (chosen) for (let k = 0; k < tall; k++) canvas.text(0, row + k, '▌', { fg: kitFor(agent.id).shirt });
       canvas.text(2, row, look.mark, { fg: look.fg, bg, bold: true });
-      const word = agent.queue?.length ? `${agent.queue.length} unread` : look.word;
+      const talking = !this.app?.calm && this.app?.talking?.who === agent.id && this.app.talking.levels;
+      const word = talking ? bars(talking, 8) : agent.queue?.length ? `${agent.queue.length} unread` : look.word;
       const at = w - textWidth(word) - 1;
       canvas.text(4, row, agent.title, { fg: chosen ? C.chalk : kitFor(agent.id).shirt, bg, bold: chosen }, at - 5);
-      canvas.text(at, row, word, { fg: look.fg, bg });
+      canvas.text(at, row, word, { fg: talking ? kitFor(agent.id).shirt : look.fg, bg });
       if (double) canvas.text(4, row + 1, this.runner(agent), { fg: C.mist, bg }, w - 6);
       const cheer = this.cheers.get(agent.id);
       if (cheer?.fresh) {
