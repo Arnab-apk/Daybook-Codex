@@ -1,4 +1,5 @@
 // What an agent's answer and actions look like to a person. Shared by every harness.
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
 export const short = (text, max = 160) => {
@@ -16,8 +17,23 @@ export function readOutcome(text) {
   return { kind: 'quiet', text: short(lines[0] ?? '', 400) };
 }
 
-/** A file as seen from the project folder. */
-export const place = (file, cwd) => (file ? path.relative(cwd, path.resolve(cwd, file)).replaceAll('\\', '/') || '.' : '');
+const realDir = (dir) => {
+  try {
+    return realpathSync.native(dir);
+  } catch {
+    return dir;
+  }
+};
+const outside = (file) => file.startsWith('..') || path.isAbsolute(file);
+
+/** A file as seen from the project folder. A link can give that folder a second name. */
+export function place(file, cwd) {
+  if (!file) return '';
+  const full = path.resolve(cwd, file);
+  const seen = path.relative(cwd, full);
+  const real = outside(seen) ? path.relative(realDir(cwd), full) : seen;
+  return (outside(real) ? seen : real).replaceAll('\\', '/') || '.';
+}
 
 /** Session ids go on a command line, so nothing that looks like an option. */
 export const isSession = (id) => typeof id === 'string' && /^[A-Za-z0-9][\w-]{0,99}$/.test(id);

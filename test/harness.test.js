@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,6 +93,23 @@ test('what Codex asks for is shown in full, and only plain things can be allowed
   assert.deepEqual(edit([{ path: '/p/a.js' }, { path: '/etc/hosts' }]).rules.map(JSON.parse), [['edit', 'a.js'], ['edit', '../etc/hosts']]);
   assert.deepEqual(edit([]).rules, [null]);
   assert.deepEqual(edit([{ path: '/p/a.js' }], { grantRoot: '/' }).rules, [null]);
+});
+
+test('a project reached through a link is still the same project', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'crewdraft-link-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.join(dir, 'real'));
+  const link = path.join(dir, 'link');
+  try {
+    await symlink(path.join(dir, 'real'), link, 'junction');
+  } catch {
+    return t.skip('links are not allowed here');
+  }
+  const real = await realpath(path.join(dir, 'real'));
+  const ask = codex.readAsk('item/commandExecution/requestApproval', { command: 'npm test', cwd: real }, { cwd: link });
+  assert.equal(ask.text, 'runs npm test');
+  assert.equal(codex.readAsk('item/commandExecution/requestApproval', { command: 'npm test', cwd: dir }, { cwd: link }).text, `runs npm test in ${dir}`);
+  assert.equal(claude.describeTool('Edit', { file_path: path.join(real, 'src/a.js') }, link), 'edits src/a.js');
 });
 
 test('Codex can never be told to skip its checks', () => {
