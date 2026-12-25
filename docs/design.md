@@ -128,6 +128,19 @@ that exports the same few things: `locate`, `runTurn`, `look`, `sessionArgs`,
 - **Moving an agent** starts a new session. It gets its task again, plus the
   last steps of the agent before it.
 
+### Keeping part of a plan
+
+The spending limit is about money. A plan has another limit, shared with everything
+else you do with it that day. So you can say how much of it stays yours.
+
+- One function, `refusal`, says why no turn can start now. Everything that starts
+  a turn asks it: a task, a message, a yes, a repair and the plan.
+- Old numbers are not trusted. Nothing starts before the first answer, the numbers
+  are read again after each turn, and once more after a reset, because you may
+  have used the new window yourself.
+- It decides about new turns only. Stopping one half way would waste what it used.
+- Moving to the other tool costs another plan, so it needs a yes of its own.
+
 ### Undo
 
 Before and after every turn, a git folder in the cache takes a picture of the

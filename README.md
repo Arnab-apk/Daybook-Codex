@@ -140,6 +140,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `k` | Choose checks, like `npm test`, that must pass before a task is done |
 | `i` | Give each new task its own copy of the project, or stop that |
 | `+` `-` | Raise or lower the spending limit |
+| `l` | Keep part of your plan free, and choose when to switch tools |
 | `?` `q` | All keys, or quit |
 
 The mouse works too: click an agent, a task or a key, and scroll to read back. Hold `Shift` to select text.
@@ -164,6 +165,15 @@ The agent stops and says when the limit resets. You can:
 
 - press `x` and `Enter` to move it to the other tool. It gets the task and a summary of the work so far.
 - leave auto on and wait. The crew carries on by itself after the reset, as long as CrewDraft stays open.
+
+### Keep some of my plan for myself
+
+Press `l` and choose how much with `+` and `-`, or start with `crewdraft open --keep 20`. It is off until you set it, and then remembered for this crew.
+
+- When less than that is left of your 5-hour or weekly limit, no new work starts. What is running is finished first, so a little more can be used.
+- With auto on, the crew goes on by itself after the reset, as long as CrewDraft stays open.
+- `Space` in the same screen, or `--switch`, lets agents move to the other tool instead of waiting, if that one has room. This uses your other plan. It also helps when a limit runs out in the middle of a task.
+- It needs a plan that shares its limits. With an API key there is nothing to read, and CrewDraft tells you. Your spending limit still counts then.
 
 ### Check or undo what an agent did
 
@@ -300,6 +310,8 @@ crewdraft accounts                                          # connect, and see w
 | `--mode <name>` | Crew budget mode | `balanced` |
 | `--check <command>` | A task is only done when this passes. Repeatable | what you chose before |
 | `--repairs <n>` | How often an agent may fix a failed check by itself, 0 to 3 | 0, or what you chose before |
+| `--keep <percent>` | Keep this much of your 5-hour and weekly limit free, 0 to 90 | 0, or what you chose before |
+| `--switch` | Use the other tool instead of waiting. `--no-switch` stops it | off, or what you chose before |
 | `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
 | `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
 | `--budget <usd>` | Limit for Claude Code, in dollars | 5 |

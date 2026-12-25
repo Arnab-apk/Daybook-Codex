@@ -13,6 +13,7 @@ import { Checks } from './checks.js';
 import { C, kitFor } from './colour.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
+import { Limits } from './limits.js';
 import { Runner } from './runner.js';
 import { drawLeft } from './usage.js';
 
@@ -186,6 +187,7 @@ export class Room {
       case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
       case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
       case 'k': this.coach ? engine.say('In a real crew this chooses what must pass before a task is done, such as npm test.') : this.app.open(new Checks(engine)); break;
+      case 'l': this.coach ? engine.say('In a real crew this keeps part of your plan free for you.') : this.app.open(new Limits(engine)); break;
       case 'r': engine.recheck(agent.id); break;
       case 'i': this.coach ? engine.say('In a real crew this gives each task its own copy of the project.') : engine.toggleIsolate(); break;
       case '+': case '=': engine.changeBudget(1, agent); break;
@@ -360,7 +362,8 @@ export class Room {
     });
     const end = y + h;
     this.tasks(canvas, 0, row + 1, w, end - usage - row - 1);
-    canvas.text(2, end - usage + 1, 'USAGE LEFT', { fg: C.mist, bold: true });
+    const title = canvas.text(2, end - usage + 1, 'USAGE LEFT', { fg: C.mist, bold: true });
+    if (engine.keep) canvas.text(title + 2, end - usage + 1, `keeps ${engine.keep}%`, { fg: C.sky }, w - title - 3);
     used.forEach((id, i) => drawLeft(canvas, 2, end - used.length + i, HARNESSES[id].maker, engine.limits[id], w - 1));
   }
 
@@ -495,6 +498,7 @@ export class Room {
     const { engine, agent } = this;
     const waiting = engine.agents.filter((a) => a.ask);
     if (waiting.length) return { text: `${waiting.map((a) => a.title).join(' and ')} ${waiting.length === 1 ? 'needs' : 'need'} you.${agent.ask ? '' : ' Press Space to go there.'}`, fg: C.coral };
+    if (engine.pause) return { text: engine.pause, fg: C.amber };
     if (!engine.tasks.length) return { text: engine.working.length ? 'The lead is planning.' : 'Start here: press p and say what the first version must do.', fg: C.chalk };
     const open = engine.tasks.filter((t) => t.status !== 'done').length;
     if (engine.working.length) return { text: `${engine.working.length} working, ${open} to go.`, fg: C.grey };

@@ -64,6 +64,9 @@ ${bold('Crew')}
   --mode <name>       balanced (default), eco, adaptive or performance
   --eco-claude <m>    Optional Claude model for new eco tasks
   --eco-codex <m>     Optional Codex model for new eco tasks
+  --keep <percent>     Keep this much of your 5-hour and weekly limit free for
+                       yourself, 0 to 90. The crew waits, then goes on by itself
+  --switch             Use the other tool instead of waiting
   --isolate            Give each task its own copy of the project, so agents and
                        you never edit the same files. --no-isolate stops it
   --check <command>    A task is only done when this passes, like "npm test".
@@ -105,6 +108,8 @@ const OPTIONS = {
   'eco-codex': { type: 'string' },
   agent: { type: 'string' },
   isolate: { type: 'boolean' },
+  keep: { type: 'string' },
+  switch: { type: 'boolean' },
   check: { type: 'string', multiple: true },
   repairs: { type: 'string' },
   'crew-model': { type: 'string' },
@@ -399,7 +404,7 @@ async function appCommand(command, idea, flags) {
   const options = {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, parallel, testOn, model: flags.model,
-    budget: usd, tokenBudget: tokens, mode: flags.mode, isolate: flags.isolate, checks: flags.check, repairs: flags.repairs === undefined ? undefined : number(flags.repairs, 'repairs', 0, 3), ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
+    budget: usd, tokenBudget: tokens, mode: flags.mode, isolate: flags.isolate, keep: flags.keep, hop: flags.switch, checks: flags.check, repairs: flags.repairs, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
     harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
@@ -421,6 +426,9 @@ export async function main(argv) {
     if (flags[key] !== undefined && !/^[\w][\w.@:/-]{0,79}$/.test(flags[key])) throw new UsageError('Invalid model for --' + key);
   }
   if (flags.check?.some((c) => !c.trim() || c.length > 500 || /[\x00-\x1f\x7f]/.test(c))) throw new UsageError('--check needs a command on one line, like --check "npm test".');
+  const keep = flags.keep === undefined ? undefined : number(flags.keep, 'keep', 0, 90);
+  const repairs = flags.repairs === undefined ? undefined : number(flags.repairs, 'repairs', 0, 3);
+  Object.assign(flags, { keep, repairs });
   if (flags.version) return say(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
   if (flags.help) return say(HELP);
 

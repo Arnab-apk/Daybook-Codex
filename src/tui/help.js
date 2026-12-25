@@ -23,6 +23,7 @@ const ROWS = [
   ['k', 'Choose checks, like npm test, that must pass before a task is done'],
   ['i', 'Give each new task its own copy of the project, or stop that'],
   ['+ -', 'Raise or lower the spending limit'],
+  ['l', 'Keep part of your plan free, and when to switch tools'],
   ['q', 'Quit. Sessions are kept for next time'],
 ];
 

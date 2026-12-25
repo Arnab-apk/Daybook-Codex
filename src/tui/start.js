@@ -88,7 +88,7 @@ async function openRoom(app, dir, options) {
     await trust(dir);
   }
   const card = existsSync(path.join(dir, CARD_FILE)) ? await openCard(dir).catch(() => null) : null;
-  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, checks: options.checks, repairs: options.repairs }).load();
+  const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, keep: options.keep, hop: options.hop, checks: options.checks, repairs: options.repairs }).load();
   await app.open(new Room(engine, { name: card?.spec.idea ?? path.basename(dir) }));
   await engine.close();
   return engine;

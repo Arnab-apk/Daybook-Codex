@@ -66,6 +66,7 @@ ${(out || '(no output)').split('\n').map((l) => `    ${l}`).join('\n')}
 Find the cause and fix it. Do not skip, weaken or delete tests, and do not change what \`${command}\` runs, just to make it pass. If the check itself is wrong, or this cannot be fixed inside your task, say so with NEEDS YOU. End with your DONE or NEEDS YOU line.`;
 
 const LAST_LINES = 12;
+export const MOST_KEPT = 90;
 /** The work is there, but it is not in or not proven yet. */
 const FINISHED = ['clash', 'handin', 'check', 'newcheck', 'unchecked'];
 /** More than this many tries without you would only spend. */
@@ -87,9 +88,11 @@ export class Engine extends EventEmitter {
    * that have none of their own yet. isolate gives every task its own copy of
    * the project. checks are commands that must pass before a task is done, and
    * repairs is how often an agent may try again by itself when one fails.
-   * Leave these three out to do what this crew did last time.
+   * keep is how many percent of a plan's limits stay free for you, and hop
+   * allows the other tool instead of waiting. Leave these five out to do what
+   * this crew did last time.
    */
-  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, check = runCheck } = {}) {
+  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck } = {}) {
     super();
     Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, permission, mode, ecoModels, turn, look });
     this.samples = { claude: [], codex: [] };
@@ -101,6 +104,7 @@ export class Engine extends EventEmitter {
     this.copies = this.history ? new Copies(this.history) : null;
     this.isolate = isolate;
     Object.assign(this, { check, wantedChecks: checks, repairs, checks: [], proof: {} });
+    Object.assign(this, { keep, hop, held: new Set(), blind: new Set() });
     this.litter = [];
     this.agents = [];
     this.tasks = [];
@@ -158,6 +162,8 @@ export class Engine extends EventEmitter {
     }
     this.changes = Array.isArray(saved?.changes) ? saved.changes : [];
     this.isolate ??= saved?.isolate === true;
+    this.keep = Math.max(0, Math.min(MOST_KEPT, Math.trunc(Number(this.keep ?? saved?.keep)) || 0));
+    this.hop ??= saved?.hop === true;
     this.repairs = Math.max(0, Math.min(MOST_REPAIRS, Math.trunc(Number(this.repairs ?? saved?.repairs)) || 0));
     // From you or from the cache. Never from the project or its crew card.
     const known = Array.isArray(saved?.checks) ? saved.checks : [];
@@ -196,6 +202,8 @@ export class Engine extends EventEmitter {
     for (const copy of Array.isArray(saved?.litter) ? saved.litter : []) this.tidy(copy);
     // Written down now, so a crash in the first turn cannot make us forget what you saw.
     if (this.wantedChecks) await this.save();
+    // Nothing starts before we know what is left.
+    if (this.keep) this.survey();
     return this;
   }
 
@@ -228,7 +236,15 @@ export class Engine extends EventEmitter {
 
   /** With auto on, agents that ran out of usage carry on after the reset. */
   wake() {
-    if (!this.auto || !Object.keys(this.blocked).length) return;
+    if (!this.auto) return;
+    // The level you keep is free again. Ask first, because the old numbers are from before the reset.
+    const again = [...this.held].filter((id) => !this.tight(id));
+    for (const id of again) this.held.delete(id);
+    if (again.length) this.survey({ force: true, only: again }).then(() => this.advance());
+    // One that does not say when it resets has to be asked now and then.
+    const silent = [...this.held].filter((id) => !this.tight(id).until);
+    if (silent.length) this.survey({ only: silent });
+    if (!Object.keys(this.blocked).length) return;
     const free = Object.keys(this.blocked).filter((id) => !this.blockedUntil(id));
     if (!free.length) return;
     for (const a of this.agents) if (a.ask?.kind === 'limit' && free.includes(a.harness)) this.approve(a.id);
@@ -300,6 +316,37 @@ export class Engine extends EventEmitter {
     return `could pass your ${show(limit)}${unit ? ' token' : ''} limit. Press + to raise it`;
   }
 
+  /** The limit of a plan that has less left than you want to keep, or null. */
+  tight(id) {
+    if (!this.keep) return null;
+    const low = (this.limits[id]?.windows ?? []).filter((w) => w.used >= 100 - this.keep && !(w.until && w.until <= Date.now()));
+    // The one that takes longest to come back.
+    return low.sort((a, b) => (b.until ?? Infinity) - (a.until ?? Infinity))[0] ?? null;
+  }
+
+  /** Why no turn can start for this agent now, or null. */
+  refusal(agent, task) {
+    if (!this.fits(agent, task)) return `This ${this.overLimit(agent)}.`;
+    if (!this.keep) return null;
+    const { title } = HARNESSES[agent.harness];
+    if (!this.limits[agent.harness]?.known) return `Looking at what is left on ${title} first. One moment.`;
+    const w = this.tight(agent.harness);
+    if (!w) return null;
+    const what = w.name === 'week' ? 'this week' : /^\d+h$/.test(w.name) ? `of its ${w.name.slice(0, -1)}-hour limit` : 'of its limit';
+    return `${title} has ${Math.max(0, Math.round(100 - w.used))}% left ${what} and you keep ${this.keep}%.${w.until ? ` It resets at ${clockTime(w.until)}.` : ''} Press l to change that.`;
+  }
+
+  /** While everything waits for a plan: what it waits for. */
+  get pause() {
+    if (!this.auto || this.working.length) return null;
+    const agent = this.agents.find((a) => this.held.has(a.harness) && this.tight(a.harness));
+    return agent ? `Paused. ${this.refusal(agent)}` : null;
+  }
+
+  can(agent, task) {
+    return !this.refusal(agent, task);
+  }
+
   /** When this harness can work again, or 0 when it can work now. */
   blockedUntil(id) {
     if (this.blocked[id] && this.blocked[id] <= Date.now()) delete this.blocked[id];
@@ -308,29 +355,41 @@ export class Engine extends EventEmitter {
 
   /** The other harness, when it is installed and not out of usage. */
   spare(id) {
-    return installed().find((other) => other !== id && !this.blockedUntil(other)) ?? null;
+    return installed().find((other) => other !== id && !this.blockedUntil(other) && !this.tight(other)) ?? null;
+  }
+
+  /** The other harness, when you allowed it and we know that it can work. */
+  way(id) {
+    const other = this.hop ? this.spare(id) : null;
+    return other && this.limits[other]?.known && this.limits[other].signedIn !== false ? other : null;
   }
 
   /** Asks the harnesses for plan, limits and models. Free, and at most once a minute. */
   async survey({ force = false, only } = {}) {
-    const ids = only ?? [...new Set(this.agents.map((a) => a.harness))];
+    const ids = only ?? [...new Set([...this.agents.map((a) => a.harness), ...(this.hop ? installed() : [])])];
     await Promise.all(ids.map(async (id) => {
       const old = this.limits[id];
       if (old && !force && Date.now() - old.at < LOOK_AGAIN) return;
       this.limits[id] = { windows: [], models: [], ...old, at: Date.now(), looking: true };
       const found = await Promise.resolve(this.look(id)).catch(() => null);
-      this.limits[id].looking = false;
+      Object.assign(this.limits[id], { looking: false, known: true });
       if (!found || this.closed) return this.changed();
       // Keep the last numbers when it could not say this time.
-      this.limits[id] = { ...found, windows: found.windows.length ? found.windows : (old?.windows ?? []), at: Date.now() };
+      this.limits[id] = { ...found, windows: found.windows.length ? found.windows : (old?.windows ?? []), at: Date.now(), known: true };
       this.changed();
     }));
+    if (this.keep || this.hop) this.advance();
   }
 
   async run(agent, prompt, { session = null } = {}) {
     if (this.closed) return false;
     if (agent.status === 'working') return this.say(`${agent.title} is busy. Wait, or stop it with s.`), false;
-    if (!this.fits(agent)) return this.say(`This ${this.overLimit(agent)}.`), false;
+    const refusal = this.refusal(agent);
+    if (refusal) return this.say(refusal), false;
+    if (this.keep && !this.limits[agent.harness].windows.length && !this.blind.has(agent.harness)) {
+      this.blind.add(agent.harness);
+      this.log(agent, 'text', `${HARNESSES[agent.harness].title} does not share its limits, so ${this.keep}% cannot be kept free. Your spending limit still counts.`);
+    }
     const { selected, cap } = this.planTurn(agent);
     const routed = !session && selected === 'eco' ? this.ecoModels[agent.harness] : null;
     if (!session) agent.routed = agent.model ?? routed ?? null;
@@ -410,7 +469,8 @@ export class Engine extends EventEmitter {
     agent.session = outcome.session ?? agent.session;
     agent.usedModel = outcome.model ?? agent.usedModel;
     if (agent.session) agent.handover = '';
-    if (outcome.limits?.windows.length) this.limits[agent.harness] = { models: [], ...this.limits[agent.harness], ...outcome.limits, plan: outcome.limits.plan ?? this.limits[agent.harness]?.plan ?? null };
+    if (outcome.limits?.windows.length) this.limits[agent.harness] = { models: [], ...this.limits[agent.harness], ...outcome.limits, plan: outcome.limits.plan ?? this.limits[agent.harness]?.plan ?? null, at: Date.now(), known: true };
+    else if (this.keep && this.limits[agent.harness]) this.limits[agent.harness].at = 0; // Used since then, so ask again.
     if (span) await this.remember(agent, span, before);
     agent.stop = null;
     agent.now = '';
@@ -418,12 +478,14 @@ export class Engine extends EventEmitter {
     // Words you sent while it worked come before the task counts as done.
     if (agent.queue.length && !this.closed && agent.session && ['done', 'quiet', 'question'].includes(outcome.kind)) {
       agent.status = 'idle';
-      if (this.fits(agent)) return this.resume(agent, `${agent.queue.splice(0).join('\n\n')}\n\nEnd with your DONE or NEEDS YOU line.`);
+      if (this.can(agent)) return this.resume(agent, `${agent.queue.splice(0).join('\n\n')}\n\nEnd with your DONE or NEEDS YOU line.`);
     }
     await this.settle(agent, outcome);
     await this.save();
     this.changed();
-    if (!this.closed) this.survey();
+    // With a level to keep, the next turn waits for the new numbers.
+    if (!this.closed && this.keep) await this.survey();
+    else if (!this.closed) this.survey();
     await this.next();
     return true;
   }
@@ -718,8 +780,13 @@ export class Engine extends EventEmitter {
     agent.status = 'waiting';
     agent.ask = { kind, text, ...(rules && { rules }), ...(said && { said }), ...(check && { check }), ...(failed && { failed }), ...(kind === 'limit' && { until: this.blocked[agent.harness] }) };
     if (agent.task) this.mark(agent.task, 'stuck');
+    if (kind === 'limit' && this.way(agent.harness)) {
+      this.after = [...(this.after ?? []), () => agent.ask?.kind === 'limit' && this.way(agent.harness) && this.assign(agent.id, { harness: this.way(agent.harness) })];
+      return;
+    }
     if (kind !== 'check' || this.closed || agent.tries >= this.repairs) return;
-    if (!this.fits(agent)) return this.say(`${agent.title} may still try to fix it, but one more turn ${this.overLimit(agent)}.`);
+    const refusal = this.refusal(agent);
+    if (refusal) return this.say(`${agent.title} may still try to fix it, but not now. ${refusal}`);
     this.log(agent, 'you', `Try again by yourself, ${agent.tries + 1} of ${this.repairs}. You allowed this before.`);
     // After this turn is written down, like any other answer.
     this.after = [...(this.after ?? []), () => agent.ask?.kind === 'check' && this.repair(agent, agent.ask)];
@@ -741,7 +808,8 @@ export class Engine extends EventEmitter {
     if (agent.status !== 'idle') return this.say(agent.status === 'waiting' ? `${agent.title} is waiting for you first.` : `${agent.title} is busy.`), false;
     const waiting = task.after.filter((d) => !this.isDone(d));
     if (waiting.length) return this.say(`${id} waits for ${waiting.join(', ')}.`), false;
-    if (!this.fits(agent, task)) return this.say('This ' + this.overLimit(agent) + '.'), false;
+    const refusal = this.refusal(agent, task);
+    if (refusal) return this.say(refusal), false;
     agent.task = id;
     this.log(agent, 'task', `${id} ${task.title}`);
     this.mark(id, 'doing');
@@ -758,10 +826,18 @@ export class Engine extends EventEmitter {
       if (this.working.length >= PARALLEL) return;
       const agent = this.agent(task.owner);
       if (agent?.status !== 'idle' || agent.task || !task.after.every((id) => this.isDone(id))) continue;
-      if (this.blockedUntil(agent.harness)) {
-        out = agent;
-        continue;
+      const low = this.tight(agent.harness);
+      if (low || this.blockedUntil(agent.harness)) {
+        const other = this.way(agent.harness);
+        if (!other) {
+          if (low) this.held.add(agent.harness);
+          out = agent;
+          continue;
+        }
+        this.assign(agent.id, { harness: other });
       }
+      // The numbers are on their way, and survey() comes back here.
+      if (this.keep && !this.limits[agent.harness]?.known) return this.say(this.refusal(agent, task));
       if (!this.fits(agent, task)) {
         this.auto = false;
         return this.say(`Paused: the next task ${this.overLimit(agent)}, then a.`);
@@ -770,6 +846,7 @@ export class Engine extends EventEmitter {
     }
     if (this.working.length) return;
     // Stays on, so it carries on by itself after the reset.
+    if (out && this.held.has(out.harness)) return this.say(`Paused: ${this.refusal(out)}${this.spare(out.harness) ? ` Press x on ${out.title} to use ${HARNESSES[this.spare(out.harness)].title}.` : ''}`);
     if (out) return this.say(`${HARNESSES[out.harness].title} is out of usage until ${clockTime(this.blockedUntil(out.harness))}. ${this.spare(out.harness) ? `Press x on ${out.title} to use ${HARNESSES[this.spare(out.harness)].title}.` : 'The crew carries on then.'}`);
     const left = this.tasks.filter((t) => t.status !== 'done').length;
     if (this.tasks.length && !left) {
@@ -810,13 +887,18 @@ export class Engine extends EventEmitter {
       this.say(`${agent.title} reads this as soon as it finishes what it is doing.`);
       return true;
     }
+    const refusal = this.refusal(agent);
+    if (refusal) {
+      agent.queue.push(text);
+      return this.say(`${refusal} Your words are kept.`), false;
+    }
     return this.resume(agent, agent.session ? text : this.again(agent, text));
   }
 
   resume(agent, prompt) {
     // Words that came while it was checked, or while its work was brought in.
-    if (agent.queue.length && this.fits(agent)) prompt += `\n\nThe user also said:\n${agent.queue.splice(0).join('\n\n')}`;
-    if (agent.task && this.fits(agent)) this.mark(agent.task, 'doing');
+    if (agent.queue.length && this.can(agent)) prompt += `\n\nThe user also said:\n${agent.queue.splice(0).join('\n\n')}`;
+    if (agent.task && this.can(agent)) this.mark(agent.task, 'doing');
     return this.run(agent, prompt, { session: agent.session });
   }
 
@@ -857,7 +939,7 @@ export class Engine extends EventEmitter {
     switch (ask.kind) {
       case 'permission': {
         if (!ask.rules?.length || ask.rules.some((r) => !r)) return this.say('This one is too broad to allow from here. Press o to open the session and answer there.'), false;
-        if (!this.fits(agent)) return this.run(agent, '');
+        if (!this.can(agent)) return this.run(agent, '');
         agent.allow = [...new Set([...agent.allow, ...ask.rules])];
         this.log(agent, 'you', `Allowed: ${ask.text}`);
         return this.resume(agent, `The user allowed this: ${ask.text}. Carry on, and end with your DONE or NEEDS YOU line.`);
@@ -867,7 +949,7 @@ export class Engine extends EventEmitter {
       case 'quiet':
         return this.finish(agent, 'Accepted as done.');
       case 'check':
-        if (!this.fits(agent)) return this.run(agent, '');
+        if (!this.can(agent)) return this.run(agent, '');
         this.log(agent, 'you', 'Fix it.');
         return this.repair(agent, ask);
       case 'newcheck': {
@@ -914,7 +996,7 @@ export class Engine extends EventEmitter {
     }
     if (!clashes.length) return this.finish(agent, ask.said ?? 'Finished.');
     Object.assign(agent, { status: 'waiting', ask, now: '' });
-    if (!this.fits(agent)) return this.run(agent, '');
+    if (!this.can(agent)) return this.run(agent, '');
     this.log(agent, 'you', `Sort it out in your copy: ${clashes.join(', ')}`);
     return this.resume(agent, agent.session ? mergePrompt(clashes) : `${this.again(agent)}\n\n${mergePrompt(clashes)}`);
   }
@@ -986,6 +1068,25 @@ export class Engine extends EventEmitter {
     this.changed();
   }
 
+  /** How many percent of a plan's limits stay free for you. 0 is off. */
+  setKeep(n) {
+    this.keep = Math.max(0, Math.min(MOST_KEPT, n));
+    this.held.clear();
+    this.save();
+    this.changed();
+    if (this.keep) this.survey();
+    this.advance();
+  }
+
+  /** Whether an agent may move to the other tool by itself instead of waiting. */
+  toggleHop() {
+    this.hop = !this.hop;
+    this.save();
+    this.changed();
+    if (this.hop) this.survey();
+    this.advance();
+  }
+
   setRepairs(n) {
     this.repairs = Math.max(0, Math.min(MOST_REPAIRS, n));
     this.save();
@@ -1021,7 +1122,7 @@ export class Engine extends EventEmitter {
   save() {
     const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
-    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof } }).catch(() => {});
+    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop } }).catch(() => {});
   }
 
   /** Stops everyone and waits, so nothing keeps spending after the app closes. */
