@@ -1,0 +1,101 @@
+// The frame loop. Draws when something changed, animates only while a view
+// says it is moving, and otherwise sleeps.
+import { C } from './colour.js';
+import { Confetti } from './art.js';
+
+const FRAME = 1000 / 15;
+
+export class App {
+  constructor(term, { calm = false } = {}) {
+    Object.assign(this, { term, calm, confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
+    term.onKey = (key) => this.key(key);
+    term.onResize = () => this.redraw();
+  }
+
+  get view() {
+    return this.views.at(-1);
+  }
+
+  /** Shows a view on top and resolves when it closes, with what it returned. */
+  open(view) {
+    return new Promise((resolve) => {
+      Object.assign(view, { app: this, close: (value) => {
+        const i = this.views.indexOf(view);
+        if (i < 0) return;
+        this.views.splice(i, 1);
+        view.closed?.();
+        this.redraw();
+        resolve(value);
+      } });
+      this.views.push(view);
+      view.opened?.();
+      this.redraw();
+    });
+  }
+
+  key(key) {
+    // Always works, whatever a view does with its keys.
+    if (key.name === 'ctrl-c') return this.interrupt();
+    this.view?.key?.(key);
+    this.redraw();
+  }
+
+  interrupt() {
+    if (this.view?.interrupt) this.view.interrupt();
+    else this.view?.close();
+    this.redraw();
+  }
+
+  party(x, y, count) {
+    if (!this.calm) this.confetti.burst(x, y, count);
+  }
+
+  redraw() {
+    if (this.timer && this.soon) return;
+    clearTimeout(this.timer);
+    this.soon = true;
+    this.timer = setTimeout(() => this.frame(), 0);
+  }
+
+  frame() {
+    this.timer = null;
+    this.soon = false;
+    if (!this.view || !this.term.active) return;
+    const now = performance.now();
+    const dt = Math.min(0.2, this.last ? (now - this.last) / 1000 : 0);
+    this.last = now;
+    this.clock += dt;
+    this.confetti.step(dt);
+    const { canvas } = this.term;
+    canvas.clear();
+    if (canvas.width < 50 || canvas.height < 16) {
+      canvas.text(1, 1, 'Please make this window bigger.', { fg: C.amber });
+      canvas.text(1, 2, 'At least 50 wide and 16 high.', { fg: C.grey });
+    } else {
+      this.view.draw(canvas, { t: this.calm ? 0 : this.clock, dt: this.calm ? 10 : dt, now: Date.now() });
+      this.confetti.draw(canvas);
+    }
+    this.term.flush();
+    const moving = !this.calm && (this.confetti.active || this.view.moving?.());
+    // Clocks on screen still need to tick once a second.
+    const wait = moving ? Math.max(0, FRAME - (performance.now() - now)) : this.view.ticking?.() ? 1000 : null;
+    if (wait === null) this.last = 0;
+    else if (!this.timer) this.timer = setTimeout(() => this.frame(), wait);
+  }
+
+  stop() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    // Open screens may hold timers, which would keep the program running.
+    for (const view of this.views.splice(0)) view.closed?.();
+  }
+}
+
+/** Keys shown at the bottom: [['a', 'start all'], ...]. Drops the last ones when there is no room. */
+export function drawKeys(canvas, y, keys, x = 1) {
+  for (const [key, label] of keys.filter(Boolean)) {
+    if (x + key.length + label.length + 3 > canvas.width) break;
+    x = canvas.text(x, y, key, { fg: C.amber, bold: true });
+    x = canvas.text(x + 1, y, label, { fg: C.grey }) + 2;
+  }
+}
