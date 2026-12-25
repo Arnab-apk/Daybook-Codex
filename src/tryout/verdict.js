@@ -67,8 +67,16 @@ export function judge(tasks) {
 
   if (score.gap >= MIN_GAIN && score.higher <= SURE) return { verdict: 'drafted', reason: `passed ${percent(score.gap)} more checks${price}`, ...facts };
   if (score.gap <= -MIN_GAIN && score.lower <= SURE) return { verdict: 'cut', reason: `passed ${percent(score.gap)} fewer checks${price}`, ...facts };
-  if (cost && costGap <= -MIN_COST_GAP && cost.lower <= SURE) return { verdict: 'drafted', reason: `same results, ${percent(costGap)} cheaper`, ...facts };
-  if (cost && costGap >= MIN_COST_GAP && cost.higher <= SURE) return { verdict: 'cut', reason: `same results, ${percent(costGap)} more expensive`, ...facts };
+  // An inconclusive quality test cannot establish a tie. Break ties on cost
+  // only for identical observed scores on every task, regardless of run order.
+  const sorted = (runs) => runs.map((r) => r.score).sort((a, b) => a - b);
+  const tied = tasks.every(({ skill, plain }) => {
+    if (skill.length < MIN_RUNS || skill.length !== plain.length) return false;
+    const baseline = sorted(plain);
+    return sorted(skill).every((s, i) => Number.isFinite(s) && s === baseline[i]);
+  });
+  if (cost && tied && costGap <= -MIN_COST_GAP && cost.lower <= SURE) return { verdict: 'drafted', reason: `matching observed scores, ${percent(costGap)} cheaper`, ...facts };
+  if (cost && tied && costGap >= MIN_COST_GAP && cost.higher <= SURE) return { verdict: 'cut', reason: `matching observed scores, ${percent(costGap)} more expensive`, ...facts };
   return { verdict: 'benched', reason: 'no clear difference from plain Claude', ...facts };
 }
 

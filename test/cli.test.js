@@ -54,7 +54,7 @@ test('idea to tested crew, start to finish', async (t) => {
   const run = await cli(args, { env });
   assert.equal(run.code, 0, run.err);
   assert.match(run.out, /dbg +DRAFTED +passed 80% more checks/);
-  assert.match(run.out, /tests +CUT +same results, 20% more expensive/);
+  assert.match(run.out, /tests +CUT +matching observed scores, 20% more expensive/);
   assert.match(run.out, /then type \/crew-lead/);
   const card = JSON.parse(readFileSync(path.join(dir, 'crew.json')));
   assert.deepEqual(card.picks.map((p) => [p.need, p.verdict, p.skill?.name ?? null]), [['testing', 'cut', null], ['debugging', 'drafted', 'dbg']]);

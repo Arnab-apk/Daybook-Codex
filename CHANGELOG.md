@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- Cost breaks ties only when the observed scores match on each task.
+
 - Codex: run the whole crew or single agents on it, with its own sandbox and approvals
 - Choose the harness and the model for each agent. A new one gets a handover
 - What is left of the 5-hour and weekly limits, on screen
