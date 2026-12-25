@@ -57,10 +57,10 @@ test('a crew has at most five members and covers every need', () => {
 test('writes valid agent files that name their skills', async (t) => {
   const { dir, spec, slots } = await fixture(t);
   await draftCrew(dir, spec, buildPicks(slots));
-  const agent = await readFile(path.join(dir, '.claude/agents/crew-frontend.md'), 'utf8');
+  const agent = await readFile(path.join(dir, '.claude/agents/crew-food-screens.md'), 'utf8');
   const { fields } = parseFrontmatter(agent);
-  assert.equal(fields.name, 'crew-frontend');
-  assert.match(agent, /skills:\n {2}- look\n---/);
+  assert.equal(fields.name, 'crew-food-screens');
+  assert.match(agent, /skills:\n {2}- look\ncolor: red\n---/);
   assert.equal(await readFile(path.join(dir, '.claude/skills/look/ref/a.md'), 'utf8'), 'a');
   const lead = parseFrontmatter(await readFile(path.join(dir, '.claude/skills/crew-lead/SKILL.md'), 'utf8'));
   assert.equal(lead.fields['disable-model-invocation'], 'true');
@@ -94,7 +94,7 @@ test('a card rebuilds the same crew somewhere else', async (t) => {
   const copy = path.join(hub.root, 'copy');
   await mkdir(copy);
   await draftCrew(copy, crew.spec, crew.picks);
-  for (const file of ['crew.json', '.claude/agents/crew-frontend.md', '.claude/skills/look/SKILL.md']) {
+  for (const file of ['crew.json', '.claude/agents/crew-food-screens.md', '.claude/skills/look/SKILL.md']) {
     assert.equal(await readFile(path.join(copy, file), 'utf8'), await readFile(path.join(dir, file), 'utf8'), file);
   }
 });

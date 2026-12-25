@@ -11,7 +11,7 @@ import { clip, textWidth, wrap } from './canvas.js';
 import { Changes } from './changes.js';
 import { Checks } from './checks.js';
 import { runCommand, suggest } from './commands.js';
-import { C, kitFor } from './colour.js';
+import { C, kitFor, wear } from './colour.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
 import { Limits } from './limits.js';
@@ -71,7 +71,10 @@ export class Room {
     for (const a of this.engine.agents) if (a.ask) this.waiting.add(a.id);
     const waiting = this.engine.agents.findIndex((a) => a.ask);
     this.agentAt = waiting >= 0 ? waiting : 0;
+    const dress = () => this.engine.agents.forEach((a) => wear(a.id, a.base));
+    dress();
     this.onChange = () => {
+      dress();
       this.celebrate();
       this.callOut();
       this.invite();
@@ -89,7 +92,8 @@ export class Room {
   }
 
   get agent() {
-    return this.engine.agents[this.agentAt];
+    // The crew can get smaller or larger while you watch.
+    return this.engine.agents[Math.min(this.agentAt, this.engine.agents.length - 1)];
   }
 
   get task() {

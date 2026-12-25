@@ -21,6 +21,7 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
 | **Runs a crew** | Agents work through one task list, each with the skills that won |
+| [**Fits the crew to your project**](#change-who-is-in-the-crew) (next version) | Agents with names and jobs of their own, like Live Map or Payments, and the lead changes them while it plans |
 | [**Works with any provider**](#use-it-without-a-subscription) (next version) | Claude Code, Codex, or OpenCode with an NVIDIA, OpenRouter, Groq or Gemini key, a model on your own computer, or a free one |
 | [**Chooses how hard to think**](#save-tokens-without-losing-quality) (next version) | Each model's own levels, its speed on your computer, and `auto` that starts low and goes up when a check fails |
 | **Shows usage** | Model, cost, tokens and what is left of your 5-hour and weekly limits |
@@ -167,6 +168,12 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 The mouse works too: click an agent, a task or a key, and scroll to read back. Hold `Shift` to select text.
 
 ## How do I...
+
+### Change who is in the crew
+
+The names come from your idea: a bus tracker gets a Live Map, a bill splitter gets Payments. When you press `p`, the lead can change the crew to fit your plan. It writes the list in `crew/crew.md`, and CrewDraft makes the agents from it. You can edit that file too, it counts from the next plan on. Two to six members is the range, and more members cost more tokens.
+
+Nobody who has worked or has a task is removed, and a file in `.claude/agents` that you changed is left alone.
 
 ### Type commands or speak
 

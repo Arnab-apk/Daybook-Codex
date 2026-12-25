@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Agents get names that fit your project, like Live Map or Payments. While it plans, the lead can shape the crew again in `crew/crew.md`: who joins, who leaves and what they are called. Nobody who worked or has a task is removed
+- Agents write down what they looked up in `crew/notes.md`, so nobody looks for it twice
 - OpenCode as a third tool, for people without a subscription: free models, models on your own computer, and keys for NVIDIA, OpenRouter, Groq, Gemini and many more. Limits count tokens, and dollars too when there is a price
 - Choose how hard a model thinks with `x` or `--effort`, from the levels it has. `auto` picks one for each task and goes one up after a failed check
 - See how many tokens per second each model gives you, measured on your own work

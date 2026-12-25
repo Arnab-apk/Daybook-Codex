@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CARD_FILE, openCard } from '../card.js';
 import { Engine } from '../crew/engine.js';
 import { planCrew } from '../draft.js';
+import { nameCrew } from '../names.js';
 import { buildPicks, draftCrew } from '../flow.js';
 import { loadCatalog, loadSource, scout } from '../scout.js';
 import { hasGit } from '../setup.js';
@@ -66,7 +67,7 @@ async function createCrew(app, options, idea) {
     const picks = buildPicks(slots, outcome?.results);
     const signed = await app.open(
       new Signing({
-        crew: planCrew(spec, picks),
+        crew: nameCrew(planCrew(spec, picks), spec),
         picks,
         runners: installed(),
         harness: options.harness ?? tested?.harness,

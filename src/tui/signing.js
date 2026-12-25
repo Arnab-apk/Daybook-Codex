@@ -4,7 +4,7 @@ import { HARNESSES } from '../harness/index.js';
 import { drawKeys } from './app.js';
 import { drawGround, drawPlayer, SPRITE } from './art.js';
 import { wrap } from './canvas.js';
-import { C, kitFor } from './colour.js';
+import { C, kitFor, wear } from './colour.js';
 import { Input } from './input.js';
 
 export class Signing {
@@ -16,6 +16,10 @@ export class Signing {
    */
   constructor({ crew, picks, folder, write, runners = ['claude'], harness = runners[0] }) {
     Object.assign(this, { crew, picks, write, runners, harness: harness ?? 'claude', input: new Input({ value: folder, max: 400 }), problem: null, busy: false });
+  }
+
+  opened() {
+    for (const role of this.crew) wear(role.id, role.base);
   }
 
   moving() {

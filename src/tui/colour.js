@@ -28,7 +28,10 @@ export const KITS = {
   rival2: { shirt: C.sky, hair: 0x5a3216, skin: 0xe0ac80 },
   rival3: { shirt: 0xb794f6, hair: 0x20160f, skin: 0xb97a50 },
 };
-export const kitFor = (id) => KITS[id] ?? { shirt: C.chalk, hair: 0x2b1b10, skin: 0xc98d5e };
+const WEARS = new Map();
+/** A member with a name of its own wears the shirt of the work it does. */
+export const wear = (id, base) => KITS[base] && WEARS.set(id, base);
+export const kitFor = (id) => KITS[id] ?? KITS[WEARS.get(id)] ?? { shirt: C.chalk, hair: 0x2b1b10, skin: 0xc98d5e };
 
 export const mix = (a, b, t) => {
   t = Math.min(1, Math.max(0, t));
