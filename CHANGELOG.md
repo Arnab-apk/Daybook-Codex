@@ -3,7 +3,7 @@
 ## 0.4.0
 
 - `w` shows the skills of the crew as a league table that moves with every finished task: passed at the first try, after a repair, or dropped. Give an agent another skill there in the middle of a project, from the catalog or from online. After three checked tasks, form also counts when CrewDraft suggests skills
-- Find more skills online while you look at the list. `o` asks skills.sh for the topics of your idea, in fixed words, and `/` searches for words of your own. Each one is pinned to a commit and checked, unsafe ones are left out, and nothing is used until you switch it on
+- Find more skills online while you look at the list. `o` asks skills.sh for the topics of your idea, in fixed words, and leaves out what is about something else. `/` searches for words of your own. Each one is pinned to a commit and checked, unsafe ones are left out, and nothing is used until you switch it on
 - Agents get names that fit your project, like Live Map or Payments. While it plans, the lead can shape the crew again in `crew/crew.md`: who joins, who leaves and what they are called. Nobody who worked or has a task is removed
 - Agents write down what they looked up in `crew/notes.md`, so nobody looks for it twice
 - OpenCode as a third tool, for people without a subscription: free models, models on your own computer, and keys for NVIDIA, OpenRouter, Groq, Gemini and many more. Limits count tokens, and dollars too when there is a price

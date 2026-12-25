@@ -9,6 +9,7 @@ import { checkSkill } from './safety.js';
 import { guessNeeds } from './scout.js';
 import { fetchSkill, isRepo, isSkillName, latestCommit, listSkillFolders, SkillError } from './skills.js';
 import { topicsOf } from './names.js';
+import { mentions } from './spec.js';
 
 /** The version whose code we read. A newer one could do something else. */
 const PROGRAM = 'skills@1.12.2';
@@ -51,20 +52,32 @@ export function searchOnline(words, { signal, program = find('npx') } = {}) {
   });
 }
 
+/** Skills for one shop, exchange or engine, for selling, or for breaking in. Good ones, but not for an idea that does not name them. */
+const ELSEWHERE = ['shopify', 'amazon', 'amz', 'tiktok', 'wix', 'vtex', 'woo', 'syncfusion', 'seo', 'marketing', 'ads', 'scraper', 'scraping', 'okx', 'dex', 'crypto', 'bitcoin', 'x402', 'trading', 'roblox', 'unity', 'godot', 'unreal', 'zoom', 'tauri', 'hunt', 'hack', 'bughunter', 'migration'];
+
+/** The topics in a text that are worth a search, in fixed words, each search once. */
+export function searches(text, most = 3) {
+  const seen = new Set();
+  const others = ELSEWHERE.filter((w) => !mentions(text, [w]));
+  return topicsOf(text).filter((t) => t.search && !seen.has(t.search) && seen.add(t.search)).slice(0, most).map((topic) => ({ topic, words: topic.search, label: topic.title, fits: (name) => name.split('-').some((w) => topic.fit.test(w)) && !name.split('-').some((w) => others.includes(w)) }));
+}
+
 /**
  * What to look for: the topics of the idea, in fixed words. Your idea itself is
  * never sent. Words you type yourself are, because you chose them.
  */
-export const questions = (spec) => topicsOf(spec.idea).slice(0, 3).map((t) => ({ words: t.search, label: t.title, need: needOf(t, spec) }));
+export const questions = (spec) => searches(spec.idea).map(({ topic, ...q }) => ({ ...q, need: needOf(topic, spec) }));
 const needOf = (topic, spec) => (topic.base.includes('ai') ? 'ai' : topic.base.includes('backend') ? (spec.needs.includes('payments') && topic.id === 'payments' ? 'payments' : 'api') : spec.kind === 'mobile' ? 'mobile' : 'ui');
 
 /**
  * Finds skills for one question, fetches them at today's commit and checks
- * them. Calls onSkill with a candidate for each that may be used. Resolves with
+ * them. With `fits`, skills whose name is about something else are left out, and
+ * the most used one comes first. Calls onSkill with a candidate for each that may be used. Resolves with
  * how many it looked at and what it left out.
  */
-export async function goOnline({ words, need }, { skip = new Set(), most = MOST, onSkill = () => {}, signal, search = searchOnline, scanner } = {}) {
-  const found = (await search(words, { signal })).filter((s) => s.installs >= LEAST_INSTALLS && !skip.has(s.name));
+export async function goOnline({ words, need, fits }, { skip = new Set(), most = MOST, onSkill = () => {}, signal, search = searchOnline, scanner } = {}) {
+  let found = (await search(words, { signal })).filter((s) => s.installs >= LEAST_INSTALLS && !skip.has(s.name));
+  if (fits) found = found.filter((s) => fits(s.name)).sort((a, b) => b.installs - a.installs);
   const refused = [];
   let used = 0;
   for (const hit of found.slice(0, most * 3)) {

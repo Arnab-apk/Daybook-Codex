@@ -2,8 +2,7 @@
 // and the place to change who has which skill.
 import { count } from '../crew/engine.js';
 import { ENOUGH } from '../crew/form.js';
-import { cleanWords, goOnline, installsOf } from '../live.js';
-import { topicsOf } from '../names.js';
+import { cleanWords, goOnline, installsOf, searches } from '../live.js';
 import { checkSkill } from '../safety.js';
 import { loadCatalog } from '../scout.js';
 import { fetchSkill } from '../skills.js';
@@ -92,15 +91,16 @@ export class League {
     const { agent, engine } = this;
     if (!agent || this.busy) return;
     const open = engine.tasks.filter((t) => t.owner === agent.id && t.status !== 'done').map((t) => t.title);
-    const ask = words ? [words] : topicsOf([agent.title, ...open].join('. ')).slice(0, 2).map((t) => t.search);
+    const list = words ? [{ words }] : searches([agent.title, ...open].join('. '), 2);
+    const ask = list.map((q) => q.words);
     if (!ask.length) return void (this.note = { text: 'Nothing special in its tasks. Press / and say what it needs.', fg: C.grey });
     this.busy = `Looking online for ${ask.join(', ')}`;
     const stop = (this.hunting = new AbortController());
     const found = [];
     try {
-      for (const q of ask) {
+      for (const q of list) {
         const skip = new Set([...engine.agents.flatMap((a) => a.skills), ...this.more.map((c) => c.skill.name), ...this.pool.map((s) => s.name)]);
-        await this.online({ words: q, need: ROLES[agent.base]?.needs[0] ?? 'api' }, { skip, signal: stop.signal, onSkill: (c) => {
+        await this.online({ words: q.words, fits: q.fits, need: ROLES[agent.base]?.needs[0] ?? 'api' }, { skip, signal: stop.signal, onSkill: (c) => {
           found.push(c.skill.name);
           this.more.push({ ...c, agent: agent.id });
           this.app.redraw();

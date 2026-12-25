@@ -19,8 +19,27 @@ test('reads what the skills program prints, and nothing that does not look like 
 
 test('only fixed words about the topic are looked up, never the idea', () => {
   const spec = buildSpec('secret bus tracker for Acme Corp with UPI payments');
-  assert.deepEqual(questions(spec).map((q) => [q.words, q.need]), [['maps', 'ui'], ['websocket realtime', 'api'], ['payments', 'payments']]);
+  assert.deepEqual(questions(spec).map((q) => [q.words, q.need]), [['maplibre', 'ui'], ['websocket', 'api'], ['payment gateway', 'payments']]);
   assert.deepEqual(questions(buildSpec('something new')), []);
+  assert.deepEqual(questions(buildSpec('appointment booking for clinics')), [], 'the directory has nothing good for that');
+  assert.deepEqual(questions(buildSpec('live chat for our support desk')).map((q) => q.words), ['websocket'], 'each search once');
+});
+
+test('what is about something else stays out, and the most used one comes first', async (t) => {
+  // Names that the directory really gave us.
+  const pick = (idea, words, names) => names.filter(questions(buildSpec(idea)).find((q) => q.words === words).fits);
+  assert.deepEqual(pick('bus tracker', 'maplibre', ['maplibre-cartography', 'mapbox-maplibre-migration', 'seo-maps', 'google-maps-scraper', 'archify', 'seo-sitemap', 'bitmap-font', 'leaflet']), ['maplibre-cartography', 'leaflet']);
+  assert.deepEqual(pick('live scores', 'websocket', ['websocket-engineer', 'setup-zoom-websockets', 'hunt-websocket', 'okx-dex-ws', 'gemini-live-api-dev', 'realtime', 'lark-event']), ['websocket-engineer']);
+  assert.deepEqual(pick('clothes shop', 'storefront', ['shopify-storefront-graphql', 'storefront-best-practices', 'amazon-storefront-design', 'restore-backup']), ['storefront-best-practices']);
+  assert.deepEqual(pick('clothes shop on Shopify', 'storefront', ['shopify-storefront-graphql']), ['shopify-storefront-graphql'], 'unless you name it');
+  assert.deepEqual(pick('AI tutor', 'rag', ['langchain-rag', 'rag-implementation', 'hunt-rag-vector', 'drag-and-drop', 'storage']), ['langchain-rag', 'rag-implementation']);
+  const hub = fakeGitHub(t);
+  for (const name of ['little-maps', 'big-maps']) hub.repo(`acme/${name}`, { [`${name}/SKILL.md`]: skillText(name, 'Draws maps') });
+  const got = [];
+  const search = async () => [{ repo: 'acme/little-maps', name: 'little-maps', installs: 200 }, { repo: 'acme/big-maps', name: 'big-maps', installs: 9000 }, { repo: 'acme/other', name: 'other', installs: 90_000 }];
+  const report = await goOnline(questions(buildSpec('bus tracker'))[0], { search, scanner, onSkill: (c) => got.push(c.skill.name) });
+  assert.deepEqual(got, ['big-maps', 'little-maps']);
+  assert.deepEqual(report.refused, [], 'and what does not fit is not even fetched');
 });
 
 test('online skills are pinned and checked, and unsafe or unknown ones are left out', async (t) => {
@@ -48,7 +67,7 @@ test('online skills join the list switched off, and only the ones you want come 
   const online = async (q, { onSkill, skip }) => {
     asked.push(q.words);
     assert.ok(skip.has('look'));
-    if (q.words === 'maps') ['leaflet-maps', 'map-ui'].forEach((n) => onSkill({ ...candidate(n), online: true, reasons: ['found online, 12k installs'] }));
+    if (q.words === 'maplibre') ['leaflet-maps', 'map-ui'].forEach((n) => onSkill({ ...candidate(n), online: true, reasons: ['found online, 12k installs'] }));
     if (q.words === 'down') throw new Error('no network');
   };
   let remembered = 0;
@@ -59,7 +78,7 @@ test('online skills join the list switched off, and only the ones you want come 
   await until('find more online');
   assert.deepEqual(asked, [], 'nothing leaves the computer before you say so');
   type('o');
-  await until('Found 2 online for maps, websocket realtime');
+  await until('Found 2 online for maplibre, websocket');
   await until('○ leaflet-maps');
   assert.equal(remembered, 1);
   assert.match(screen(), /Online: Live Map/);
@@ -82,6 +101,6 @@ test('once you wanted it, it looks by itself', async (t) => {
   const asked = [];
   const find = async (choices) => ({ spec: buildSpec('chat app', choices), scouted: 1, removed: [], slots: [{ need: 'ui', label: 'Screens', candidates: [candidate('look')] }] });
   app.open(new Scouting({ idea: 'chat app', find, catalog: 1, always: true, online: async (q) => void asked.push(q.words) }));
-  await until('Nothing good online for realtime chat');
-  assert.deepEqual(asked, ['realtime chat']);
+  await until('Nothing good online for websocket');
+  assert.deepEqual(asked, ['websocket']);
 });

@@ -175,7 +175,7 @@ The mouse works too: click an agent, a task or a key, and scroll to read back. H
 
 ### Change who is in the crew
 
-The names come from your idea: a bus tracker gets a Live Map, a bill splitter gets Payments. When you press `p`, the lead can change the crew to fit your plan. It writes the list in `crew/crew.md`, and CrewDraft makes the agents from it. You can edit that file too, it counts from the next plan on. Two to six members is the range, and more members cost more tokens.
+The names come from your idea: a bus tracker gets a Live Map, an expense splitter gets Money. When you press `p`, the lead can change the crew to fit your plan. It writes the list in `crew/crew.md`, and CrewDraft makes the agents from it. You can edit that file too, it counts from the next plan on. Two to six members is the range, and more members cost more tokens.
 
 Nobody who has worked or has a task is removed, and a file in `.claude/agents` that you changed is left alone.
 
@@ -306,7 +306,7 @@ Run `crewdraft` in your project, go through the steps, and type that folder when
 
 ### Find more skills online
 
-Press `o` while you look at the suggestions. CrewDraft asks the public directory at [skills.sh](https://skills.sh), through its own `skills` program, for the topics it sees in your idea, such as "maps" or "payments". Your idea itself is not sent. With `/` you search for words of your own, and those are sent. Once you have pressed `o`, it looks by itself the next time.
+Press `o` while you look at the suggestions. CrewDraft asks the public directory at [skills.sh](https://skills.sh), through its own `skills` program, for the topics it sees in your idea, in fixed words such as "websocket" or "storefront". Your idea itself is not sent. Skills about something else, like marketing, scraping or one shop system, stay out unless your idea names it. With `/` you search for words of your own, and those are sent. Once you have pressed `o`, it looks by itself the next time.
 
 Each skill is fetched at a fixed commit and goes through the same checks as every skill from outside the catalog. The ones that fail are left out. The rest join the list switched **off**, with the number of installs. Many installs mean that it is popular, not that it is good or safe, so read what you switch on. `Space` puts it in.
 

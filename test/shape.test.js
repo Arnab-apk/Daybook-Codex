@@ -19,6 +19,7 @@ const titles = (idea) => {
 test('a crew gets names that fit the idea', () => {
   assert.deepEqual(titles('bus tracker for my college'), ['Live Map', 'Live Feed', 'Tester', 'Shipper']);
   assert.deepEqual(titles('split bills with flatmates over UPI'), ['Bills Screens', 'Payments', 'Tester', 'Shipper']);
+  assert.deepEqual(titles('expense splitter for flatmates')[1], 'Money', 'nobody pays inside the app');
   assert.deepEqual(titles('AI notes from lecture recordings'), ['Notes Screens', 'Notes Data', 'Speech', 'Tester', 'Shipper']);
   assert.deepEqual(titles('find a cricket game near me')[0], 'Live Map', 'a match to go to, not a game to build');
   assert.deepEqual(titles('a CLI that tidies my downloads folder'), ['Builder', 'Tester']);

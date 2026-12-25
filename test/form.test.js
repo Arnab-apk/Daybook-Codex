@@ -156,7 +156,7 @@ test('the league shows form, swaps skills and finds new ones', async (t) => {
   await until('○    shadcn');
   type('o');
   await until('Found 1. Read what it says');
-  assert.deepEqual(asked, ['maps']);
+  assert.deepEqual(asked, ['maplibre']);
   assert.match(screen(), /○ {4}leaflet +online, 12k installs/);
   type('\x1b[B');
   type(' ');
