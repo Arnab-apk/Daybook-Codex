@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Type `/` in the control room for commands, such as `/plan`, `/tell backend ...`, `/stop all` or `/budget 500k`
+- Voice typing with `Ctrl+T` or `/voice`. It uses the dictation of your computer. Spoken words only go into text fields, so they can never press a key
 - Scouting is a show now: skills run out as players and go through a gate where they are checked, and each skill you look at has its player next to it. Any key skips it, and `--calm` never plays it
 
 ## 0.3.0

@@ -158,11 +158,25 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `i` | Give each new task its own copy of the project, or stop that |
 | `+` `-` | Raise or lower the spending limit |
 | `l` | Keep part of your plan free, and choose when to switch tools |
+| `/` | Type a command instead, like `/tell backend use SQLite` |
+| `Ctrl+T` | Speak instead of typing |
 | `?` `q` | All keys, or quit |
 
 The mouse works too: click an agent, a task or a key, and scroll to read back. Hold `Shift` to select text.
 
 ## How do I...
+
+### Type commands or speak
+
+Press `/` in the control room. A list opens and gets shorter while you type. `Tab` fills in, `Enter` runs. Some examples:
+
+- `/plan a login page` adds to the plan
+- `/tell backend use SQLite` sends a message. The start of a name is enough, like `/tell back`
+- `/stop tester`, or `/stop all`
+- `/budget $5` for Claude Code, `/budget 500k` for Codex
+- `/limits 20` keeps 20% of your plan free
+
+Press `Ctrl+T` in any text field to speak. In the control room it opens a message to the chosen agent. CrewDraft does not listen itself: it uses the dictation of your computer. On Windows it opens voice typing for you, which needs the internet and sends your voice to Microsoft. On a Mac, press your dictation key when it asks. Nothing is sent until you press `Enter`, and spoken words can never answer an agent's question by accident.
 
 ### Use Codex instead of Claude
 

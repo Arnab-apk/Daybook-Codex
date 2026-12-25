@@ -10,6 +10,7 @@ import { spin } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
 import { Changes } from './changes.js';
 import { Checks } from './checks.js';
+import { runCommand, suggest } from './commands.js';
 import { C, kitFor } from './colour.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
@@ -192,6 +193,7 @@ export class Room {
       case 'i': this.coach ? engine.say('In a real crew this gives each task its own copy of the project.') : engine.toggleIsolate(); break;
       case '+': case '=': engine.changeBudget(1, agent); break;
       case '-': engine.changeBudget(-1, agent); break;
+      case '/': this.ask('command'); break;
       case '?': case 'h': this.app.open(new Help()); break;
       case 'q': this.quit(); break;
       default:
@@ -207,20 +209,83 @@ export class Room {
 
   ask(mode) {
     const busy = this.agent.status === 'working';
-    const words = { plan: 'What must the first version do? Leave empty to let the lead decide', message: busy ? `${this.agent.title} reads it after this step` : `Say something to ${this.agent.title}` };
-    this.input = Object.assign(new Input({ placeholder: words[mode] }), { mode, agent: this.agent.id });
+    const words = { command: 'type a command, or choose one with ↑ ↓', plan: 'What must the first version do? Leave empty to let the lead decide', message: busy ? `${this.agent.title} reads it after this step` : `Say something to ${this.agent.title}` };
+    this.input = Object.assign(new Input({ placeholder: words[mode] }), { mode, agent: this.agent.id, pick: 0, problem: null });
+  }
+
+  /** Voice typing without a text field open: the words are for this agent. */
+  listen() {
+    if (!this.input) this.ask('message');
+  }
+
+  /** What you want to have built. The lead makes tasks of it. */
+  plan(words) {
+    this.select(this.engine.agents.findIndex((a) => a.id === LEAD));
+    this.engine.plan(words);
+  }
+
+  /** Typing after a slash: the list follows, and Enter runs what is chosen. */
+  command(key) {
+    const { input } = this;
+    const options = suggest(input.value, this.engine.agents);
+    const chosen = options[Math.min(input.pick, options.length - 1)];
+    const move = (to) => (input.pick = Math.max(0, Math.min(options.length - 1, to)));
+    const fill = () => Object.assign(input, { pick: 0, problem: null }).set(chosen.fill);
+    switch (key.name) {
+      case 'esc': this.input = null; break;
+      case 'up': move(input.pick - 1); break;
+      case 'down': move(input.pick + 1); break;
+      case 'tab': if (chosen) fill(); break;
+      case 'enter':
+        if (chosen && !chosen.ready) return fill();
+        this.input = null;
+        input.problem = runCommand(this, chosen?.fill ?? input.value);
+        if (input.problem) this.input = input;
+        break;
+      default:
+        if (key.name === 'backspace' && !input.value) return void (this.input = null);
+        if (key.name === '/' && !input.value) return;
+        if (input.key(key)) Object.assign(input, { pick: 0, problem: null });
+    }
+  }
+
+  /** The commands that fit, right above the line you type on. */
+  choices(canvas, bottom, W) {
+    const { input } = this;
+    const options = suggest(input.value, this.engine.agents);
+    const rows = Math.max(1, Math.min(options.length, bottom - 4, 10));
+    const at = Math.min(input.pick, options.length - 1);
+    const from = Math.max(0, Math.min(at - rows + 1, options.length - rows));
+    const top = bottom - rows;
+    canvas.fill(0, top - 1, W, rows + 1, C.night);
+    if (!options.length) return canvas.text(2, top, input.problem ?? 'No command fits. Press / alone to see them all.', { fg: C.coral, bg: C.night }, W - 3);
+    options.slice(from, from + rows).forEach((option, i) => {
+      const chosen = from + i === at;
+      const bg = chosen ? C.dusk : C.night;
+      if (chosen) canvas.fill(1, top + i, W - 2, 1, bg);
+      let x = canvas.text(2, top + i, option.label, { fg: chosen ? C.chalk : C.amber, bg, bold: true });
+      if (option.hint) x = canvas.text(x + 1, top + i, option.hint, { fg: chosen ? C.chalk : C.sky, bg });
+      x = Math.max(x + 2, 34);
+      canvas.text(x, top + i, chosen && input.problem ? input.problem : option.about, { fg: chosen && input.problem ? C.coral : C.chalk, bg }, W - x - 2);
+      this.app?.area?.(1, top + i, W - 2, 1, () => {
+        input.pick = from + i;
+        this.command({ name: 'enter' });
+      });
+    });
+    if (rows < options.length) canvas.text(W - 14, top - 1, `${at + 1} of ${options.length}`, { fg: C.mist, bg: C.night });
   }
 
   typing(key) {
     const { input } = this;
+    if (input.mode === 'command') return this.command(key);
     if (key.name === 'esc') this.input = null;
     else if (key.name === 'enter') {
       if (input.mode === 'message' && !input.value.trim()) return;
       this.input = null;
-      if (input.mode === 'plan') {
-        this.select(this.engine.agents.findIndex((a) => a.id === LEAD));
-        this.engine.plan(input.value);
-      } else this.engine.message(input.agent, input.value);
+      if (input.mode === 'plan') this.plan(input.value);
+      else this.engine.message(input.agent, input.value);
+      // While you speak, the next message is one breath away.
+      if (this.app.voice) this.ask('message');
       this.coach?.key?.({ name: `sent-${input.mode}` }, this);
     } else input.key(key);
   }
@@ -510,10 +575,13 @@ export class Room {
   footer(canvas, y, W, { t }) {
     const { engine, agent } = this;
     if (this.input) {
-      const to = this.input.mode === 'plan' ? 'Plan' : engine.agent(this.input.agent).title;
-      const x = canvas.text(1, y, `${to} ›`, { fg: C.amber, bold: true }) + 1;
+      const { mode } = this.input;
+      const to = { command: '/', plan: 'Plan ›' }[mode] ?? `${engine.agent(this.input.agent).title} ›`;
+      const x = canvas.text(1, y, to, { fg: C.amber, bold: true }) + (mode === 'command' ? 0 : 1);
       this.input.draw(canvas, x, y, W - x - 1, t);
-      return drawKeys(canvas, y + 1, [['Enter', 'send'], ['Esc', 'cancel']], 1, this.app);
+      if (mode !== 'command') return drawKeys(canvas, y + 1, [['Enter', 'send'], ['Ctrl+T', 'speak'], ['Esc', 'cancel']], 1, this.app);
+      this.choices(canvas, y, W);
+      return drawKeys(canvas, y + 1, [['Enter', 'run it'], ['Tab', 'fill in'], ['↑↓', 'choose'], ['Esc', 'cancel']], 1, this.app);
     }
     // A raised hand hides older messages, and a newer message hides the hand.
     const { notice } = engine;
@@ -528,7 +596,7 @@ export class Room {
       working && ['s', 'stop'],
       ['x', 'Claude or Codex'],
       this.changed && ['v', 'changes'],
-      ['k', 'checks'],
+      ['/', 'commands'],
       ['←→', 'agent'],
       ['?', 'all keys'],
       ['q', 'quit'],

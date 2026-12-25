@@ -2,13 +2,14 @@
 // says it is moving, and otherwise sleeps.
 import { C } from './colour.js';
 import { Confetti } from './art.js';
+import { startDictation } from '../voice.js';
 
 const FRAME = 1000 / 15;
 export const HASTY = 400;
 
 export class App {
-  constructor(term, { calm = false, mute = false } = {}) {
-    Object.assign(this, { term, calm, mute, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
+  constructor(term, { calm = false, mute = false, speak = startDictation } = {}) {
+    Object.assign(this, { term, calm, mute, speak, voice: null, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
     term.onKey = (key) => this.key(key);
     term.onResize = () => this.redraw();
   }
@@ -39,9 +40,29 @@ export class App {
     // another program, where a second Ctrl+C was still meant for that one.
     if (key.name === 'ctrl-c') return performance.now() - (this.term.returned ?? -Infinity) < 1000 ? undefined : this.interrupt();
     if (key.name === 'click') return this.click(key);
+    // Spoken words are for a text field. Without one they must not press keys.
+    if (key.burst && !this.view?.input) return;
+    if (this.voice && key.name === 'esc') return this.hush();
+    if (key.name === 'ctrl-t') return this.dictate();
     // A second tap on Enter must not answer a question you have not read.
     const hasty = this.view?.careful && ['enter', 'y'].includes(key.name) && performance.now() - this.view.since < HASTY;
     if (!hasty) this.view?.key?.(key);
+    if (this.voice && !this.view?.input) this.voice = null;
+    this.redraw();
+  }
+
+  /** Voice typing into the text field on screen. */
+  async dictate() {
+    if (!this.view?.input) this.view?.listen?.();
+    if (!this.view?.input) return;
+    const voice = (this.voice = { say: 'Voice typing is starting.' });
+    this.redraw();
+    voice.say = await this.speak();
+    this.redraw();
+  }
+
+  hush() {
+    this.voice = null;
     this.redraw();
   }
 
@@ -99,6 +120,11 @@ export class App {
     } else {
       this.view.draw(canvas, { t: this.calm ? 0 : this.clock, dt: this.calm ? 10 : dt, now: Date.now() });
       this.confetti.draw(canvas);
+      if (this.voice) {
+        canvas.fill(0, canvas.height - 1, canvas.width, 1, C.night);
+        const x = canvas.text(1, canvas.height - 1, '●', { fg: C.coral, bg: C.night, bold: true });
+        canvas.text(x + 1, canvas.height - 1, `${this.voice.say} Then press Enter. Esc ends voice typing.`, { fg: C.chalk, bg: C.night }, canvas.width - x - 2);
+      }
     }
     this.term.flush();
     const moving = !this.calm && (this.confetti.active || this.view.moving?.());
@@ -116,7 +142,7 @@ export class App {
   }
 }
 
-const PRESS = { Enter: 'enter', Space: ' ', Esc: 'esc', Tab: 'tab', 'Ctrl+F': 'ctrl-f', 'Ctrl+O': 'ctrl-o' };
+const PRESS = { Enter: 'enter', Space: ' ', Esc: 'esc', Tab: 'tab', 'Ctrl+F': 'ctrl-f', 'Ctrl+O': 'ctrl-o', 'Ctrl+T': 'ctrl-t' };
 
 /**
  * Keys shown at the bottom: [['a', 'start all'], ...]. Drops the last ones when

@@ -493,7 +493,8 @@ test('changes: read them, move around, undo after a yes', async (t) => {
   type('n');
   await until('u undo');
   assert.equal(undone.length, 0);
-  type('uy');
+  type('u');
+  type('y');
   await until(() => undone.length === 1);
   assert.deepEqual(undone[0], ['a', 'b', ['db.sql']]);
   await until('undone');
@@ -610,7 +611,7 @@ test('calm mode draws nothing while nothing happens', async (t) => {
 test('random keys at random sizes never break a screen', async (t) => {
   let seed = Number(process.env.SEED) || 20261225;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  const keys = ['\r', '\t', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', ' ', 'a', 'm', 'y', 'n', 'p', 's', 'd', 'k', 'x', 'r', '1', '2', '3', '5', '9', '+', '-', '?', '\x7f', '\x1b[5~', '\x1b[6~', '日', '👩‍💻', '\x06', '\x17', '\x1b[200~paste\r\n\x1b[201~', 'v', 'c', 'u', 'A', 'i', 'w', '\x1b', '\x1b[<64;9;9M', '\x1b[<65;9;9M', 'click', 'click', 'click'];
+  const keys = ['\r', '\t', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', ' ', 'a', 'm', 'y', 'n', 'p', 's', 'd', 'k', 'x', 'r', '1', '2', '3', '5', '9', '+', '-', '?', '\x7f', '\x1b[5~', '\x1b[6~', '日', '👩‍💻', '\x06', '\x17', '\x1b[200~paste\r\n\x1b[201~', 'v', 'c', 'u', 'A', 'i', 'w', '/', '/', '\x14', '\x1b', '\x1b[<64;9;9M', '\x1b[<65;9;9M', 'click', 'click', 'click'];
   const engine = await practice(t);
   await writeFile(engine.boardFile, `${await readFile(engine.boardFile, 'utf8')}${Array.from({ length: 30 }, (_, i) => `- [ ] T${i + 1} @${['backend', 'frontend', 'nobody', 'tester'][i % 4]} ${'long 日本語 title '.repeat(i % 5)}x${i ? ` (after T${i})` : ''}`).join('\n')}\n`);
   engine.readBoard();

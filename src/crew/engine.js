@@ -1146,6 +1146,14 @@ export class Engine extends EventEmitter {
     this.changed();
   }
 
+  /** Sets a limit to an amount. It never goes below what one turn may use. */
+  setLimit(id, limit) {
+    const meter = this.meters[id];
+    meter.limit = Math.max(meter.perTurn, limit);
+    this.save();
+    this.changed();
+  }
+
   save() {
     const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));

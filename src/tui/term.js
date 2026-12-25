@@ -120,6 +120,11 @@ export class Terminal {
   read(chunk) {
     const { keys, rest } = readKeys(this.held + chunk);
     this.held = rest.length < 1_000_000 ? rest : '';
+    // Dictation sends whole words at once, which no finger does. A key that is
+    // held down also comes in groups, but then it is one letter many times.
+    // Two letters can be quick fingers, but then a yes still has to come alone.
+    const letters = keys.filter((k) => k.name !== 'paste' && /^\p{L}$/u.test(k.text ?? ''));
+    if (new Set(letters.map((k) => k.name)).size > 1) for (const key of keys) key.burst = keys.length > 2 || key.name === 'y';
     for (const key of keys) if (this.active) this.onKey(key);
   }
 

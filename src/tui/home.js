@@ -53,6 +53,11 @@ export class Home {
     this.input.placeholder = this.suggestion;
     this.input.draw(canvas, x + 2, y + 1, w - 4, t);
     if (this.problem) canvas.text(x + 2, y + 3, this.problem, { fg: C.coral });
+    else {
+      const end = canvas.text(x + 2, y + 3, 'Ctrl+T', { fg: C.mist });
+      canvas.text(end + 1, y + 3, 'to say it instead', { fg: C.dusk });
+      this.app.area?.(x + 2, y + 3, 24, 1, 'ctrl-t');
+    }
 
     // The team warms up along the bottom, coming on one by one.
     const ground = H - 3;
