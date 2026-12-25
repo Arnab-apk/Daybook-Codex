@@ -1,7 +1,12 @@
-name: Stage CrewDraft on npm
+name: Prepare CrewDraft for npm
 
 on:
   workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Also submit to npm for approval (requires trusted publishing)'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -10,14 +15,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  stage:
+  package:
     if: github.ref == 'refs/heads/main' && github.repository == 'Arnab-apk/Daybook-Codex'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
-      id-token: write
     steps:
       - name: Require passing push checks for this commit
         env:
@@ -35,10 +39,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-          registry-url: https://registry.npmjs.org
       - name: Check tooling and package identity
         run: |
-          npm install --global npm@11.17.0 --ignore-scripts --no-fund --no-audit
           npm --version
           node -e "const p=require('./package.json');if(p.name !== 'crewdraft' || p.repository.url !== 'git+https://github.com/Arnab-apk/Daybook-Codex.git')process.exit(1)"
       - name: Test the package that will be staged
@@ -48,8 +50,37 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/smoke" --global --offline --ignore-scripts --no-fund --no-audit "./$file"
           test "$("$RUNNER_TEMP/smoke/bin/crewdraft" --version)" = "$(node -p "require('./package.json').version")"
           "$RUNNER_TEMP/smoke/bin/crewdraft" --help
-          echo "FILE=$file" >> "$GITHUB_ENV"
+          sha512sum "$file" > SHA512SUMS
           sha1sum "$file" >> "$GITHUB_STEP_SUMMARY"
-          sha512sum "$file" >> "$GITHUB_STEP_SUMMARY"
+          cat SHA512SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: crewdraft-npm
+          path: |
+            crewdraft-*.tgz
+            SHA512SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  stage:
+    needs: package
+    if: inputs.stage && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: crewdraft-npm
       - name: Submit for maintainer approval on npm
-        run: npm stage publish "./$FILE" --access public --tag latest --ignore-scripts
+        run: |
+          sha512sum --check SHA512SUMS
+          npm install --global npm@11.17.0 --ignore-scripts --no-fund --no-audit
+          npm stage publish ./crewdraft-*.tgz --access public --tag latest --ignore-scripts
