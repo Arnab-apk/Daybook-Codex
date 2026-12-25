@@ -56,7 +56,7 @@ export function judge(tasks) {
   const usable = tasks.filter((t) => t.skill.length >= MIN_RUNS && t.plain.length >= MIN_RUNS);
   const runs = Math.min(...tasks.flatMap((t) => [t.skill.length, t.plain.length]));
   if (!usable.length) {
-    return { verdict: 'unsure', reason: `only ${Number.isFinite(runs) ? runs : 0} runs each, needs ${MIN_RUNS}`, scoreGap: null, costGap: null };
+    return { verdict: 'unsure', reason: runs > 0 && Number.isFinite(runs) ? `only ${runs} runs each, needs ${MIN_RUNS}` : 'not tested yet', scoreGap: null, costGap: null };
   }
   const score = chance(usable.map((t) => ({ skill: t.skill.map((r) => r.score), plain: t.plain.map((r) => r.score) })));
   const priced = usable.every((t) => [...t.skill, ...t.plain].every((r) => r.cost > 0));

@@ -61,8 +61,10 @@ export function results(heats) {
 }
 
 /**
- * Starts a run only if its whole cap still fits in the budget. Rounds are
- * interleaved, so stopping early leaves every side with a similar count.
+ * Starts a run only if its whole cap still fits in the budget. One job is
+ * finished before the next begins, so a small budget gives a few clear answers
+ * and not many half ones. Within a job the sides take turns, so stopping early
+ * leaves them with a similar number of runs.
  */
 export async function runHeats(heats, { rounds = 5, budget = 5, perRun = 0.5, parallel = 3, model, signal, onEvent = () => {}, agent = runClaude } = {}) {
   let saved = 0;
@@ -73,7 +75,7 @@ export async function runHeats(heats, { rounds = 5, budget = 5, perRun = 0.5, pa
     }
   }
   const jobs = [];
-  for (let round = 0; round < rounds; round++) for (const heat of heats) for (const arm of heat.arms) if (arm.runs.length <= round) jobs.push({ heat, arm, round });
+  for (const heat of heats) for (let round = 0; round < rounds; round++) for (const arm of heat.arms) if (arm.runs.length <= round) jobs.push({ heat, arm, round });
   const total = jobs.length;
   onEvent({ type: 'plan', total, saved });
 

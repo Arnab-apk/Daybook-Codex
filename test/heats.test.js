@@ -81,6 +81,20 @@ test('never starts a run that might not fit in the budget', async (t) => {
   }
 });
 
+test('a small budget finishes the first job instead of starting them all', async (t) => {
+  setup(t);
+  const two = [...slots('fixer').slice(0, 1), { need: 'testing', label: 'Tests', candidates: [candidate('tests')] }];
+  const agent = async (prompt, { cwd, skillFile }) => {
+    if (skillFile && prompt === cart.prompt) await copyInto(cart, 'solution', cwd);
+    return { cost: 0.1, turns: 1, ms: 1, model: 'm' };
+  };
+  // Room for about 11 of the 20 runs.
+  const out = await runHeats(planHeats(two, tasks), { rounds: 5, budget: 1.2, perRun: 0.2, parallel: 3, agent });
+  assert.equal(out.stopped.why, 'budget');
+  assert.equal(out.results[0].rivals[0].verdict, 'drafted');
+  assert.equal(out.results[1].rivals[0].verdict, 'unsure');
+});
+
 test('a rate limit stops the tryout, keeps results, and the next try continues', async (t) => {
   setup(t);
   const first = await runHeats(planHeats(slots('fixer'), tasks), { rounds: 4, budget: 50, parallel: 1, agent: solver({ fail: (n) => n === 4 }).agent });
