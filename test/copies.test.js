@@ -236,6 +236,27 @@ test('dropped work is not in the project, can be read, and can be brought back',
   assert.ok(!existsSync(path.join(dir, 'idea.txt')));
 });
 
+test('you are told to bring dropped work back only when that is possible', async (t) => {
+  const { engine, read } = await scriptedCrew(t, TWO, {
+    backend: async ({ write }) => {
+      await write('idea.txt', 'x');
+      return { kind: 'quiet', text: 'hm' };
+    },
+  }, { isolate: true });
+  // Removing a folder is slow on Windows.
+  const remove = engine.copies.remove.bind(engine.copies);
+  engine.copies.remove = async (copy) => {
+    await new Promise((r) => setTimeout(r, 300));
+    return remove(copy);
+  };
+  await engine.start('T1');
+  const told = new Promise((resolve) => engine.on('change', () => /bring it back/.test(engine.notice?.text) && resolve()));
+  engine.deny('backend');
+  await told;
+  assert.equal(await engine.redo(engine.changes[0]), true, engine.notice.text);
+  assert.equal(await read('idea.txt'), 'x');
+});
+
 test('accepting an agent that did not say done brings its work in too', async (t) => {
   const { engine, read, status } = await scriptedCrew(t, TWO, {
     backend: async ({ write }) => {

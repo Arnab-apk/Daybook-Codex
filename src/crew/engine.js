@@ -908,16 +908,18 @@ export class Engine extends EventEmitter {
       this.log(agent, 'you', `Not allowed: ${agent.ask.text}`);
       return this.resume(agent, `The user said no to this: ${agent.ask.text}. Find another way, and end with your DONE or NEEDS YOU line.`);
     }
-    if (agent.copy) await this.shelve(agent);
+    const kept = agent.copy ? await this.shelve(agent) : null;
     this.log(agent, 'you', 'Dropped this task.');
     if (agent.task) this.mark(agent.task, 'todo');
     Object.assign(agent, { status: 'idle', task: null, ask: null, session: null, handover: '' });
+    // Only now, because until here nothing can be brought back yet.
+    if (kept) this.say(kept);
     await this.save();
     this.changed();
     return true;
   }
 
-  /** Dropped work stays in the list of changes, so you can still look at it or bring it back. */
+  /** Dropped work stays in the list of changes, so you can still look at it or bring it back. Returns what to tell you. */
   async shelve(agent) {
     Object.assign(agent, { status: 'working', ask: null, startedAt: Date.now(), now: 'putting its work aside' });
     this.changed();
@@ -929,14 +931,12 @@ export class Engine extends EventEmitter {
       // It cannot be read, so it is not thrown away either.
       agent.copy = null;
       agent.now = '';
-      return this.say(`${agent.title}'s work could not be read. It is still in ${copy.dir}`);
+      return `${agent.title}'s work could not be read. It is still in ${copy.dir}`;
     }
-    if (work) {
-      this.record(agent, { ...work, undone: true });
-      this.say(`${agent.title}'s work is not in your project. Press v to look at it or bring it back.`);
-    }
+    if (work) this.record(agent, { ...work, undone: true });
     await this.leave(agent);
     agent.now = '';
+    return work ? `${agent.title}'s work is not in your project. Press v to look at it or bring it back.` : null;
   }
 
   /** Runs the checks again, for example after you fixed something yourself. Costs nothing. */
