@@ -10,6 +10,7 @@ import { isSession, place, readOutcome, short, time } from './words.js';
 export const title = 'Codex';
 export const maker = 'Codex';
 export const meter = 'tokens'; // Codex reports tokens, never a price.
+export const pack = '@openai/codex';
 export const install = 'Get it with: npm install -g @openai/codex';
 const MISSING = `Codex is not installed. ${install}`;
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));

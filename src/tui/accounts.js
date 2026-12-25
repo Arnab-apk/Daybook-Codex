@@ -1,17 +1,20 @@
-// Connect Claude Code and Codex. Each one signs in its own way, in the browser.
+// Get Claude Code and Codex ready: install them when they are missing, then sign
+// in. Each one signs in its own way, in the browser.
 import { signIn } from '../crew/session.js';
 import { HARNESSES } from '../harness/index.js';
+import { hasGit, installGit, installHarness } from '../setup.js';
 import { drawKeys } from './app.js';
 import { spin } from './art.js';
+import { wrap } from './canvas.js';
 import { C } from './colour.js';
 import { drawWindows } from './usage.js';
 
 const IDS = Object.keys(HARNESSES);
 
 export class Accounts {
-  /** look and connect can be replaced in tests. */
-  constructor({ at = 0, first = false, look = (id) => HARNESSES[id].look(), connect = signIn, onChange = () => {} } = {}) {
-    Object.assign(this, { at, first, look, connect, onChange, known: {}, busy: false, note: '' });
+  /** Everything that touches the computer can be replaced in tests. */
+  constructor({ at = 0, first = false, look = (id) => HARNESSES[id].look(), connect = signIn, install = installHarness, git = hasGit, addGit = installGit, onChange = () => {} } = {}) {
+    Object.assign(this, { at, first, look, connect, install, git, addGit, onChange, known: {}, busy: false, note: '', noGit: !git() });
   }
 
   opened() {
@@ -22,8 +25,11 @@ export class Accounts {
     this.known[id] = null;
     const found = await Promise.resolve(this.look(id)).catch(() => ({ installed: true, signedIn: null, windows: [], models: [] }));
     this.known[id] = found;
-    // Start on one that still needs you.
-    if (IDS.every((i) => this.known[i]) && !this.moved) this.at = Math.max(0, IDS.findIndex((i) => this.known[i].installed && this.known[i].signedIn === false));
+    // Start on the one that is closest to ready.
+    if (IDS.every((i) => this.known[i]) && !this.moved) {
+      const next = IDS.findIndex((i) => this.known[i].installed && this.known[i].signedIn === false);
+      this.at = next >= 0 ? next : Math.max(0, IDS.findIndex((i) => !this.known[i].installed));
+    }
     this.app.redraw();
   }
 
@@ -44,22 +50,48 @@ export class Accounts {
       return;
     }
     if (['esc', 'q', ' '].includes(key.name)) return this.close(this.known);
-    if (key.name === 'r') return this.opened();
+    if (key.name === 'r') return (this.noGit = !this.git()), this.opened();
+    if (key.name === 'g' && this.noGit) {
+      this.note = (await this.lend(() => this.addGit())) ?? '';
+      this.noGit = !this.git();
+      return this.app.redraw();
+    }
     if (key.name !== 'enter') return;
     const { id } = this;
     const found = this.known[id];
     if (!found) return;
-    const { title, install } = HARNESSES[id];
-    if (!found.installed) return void (this.note = `${title}: ${install}`);
     if (found.signedIn) return this.close(this.known);
-    this.busy = true;
-    const problem = await this.app.term.lend(() => this.connect(id));
-    this.busy = false;
-    this.moved = false;
+    this.moved = true; // Stay on this one until it is ready.
+    if (!found.installed) {
+      const problem = await this.lend(() => this.install(id));
+      if (!problem) await this.check(id);
+      if (problem || !this.known[id].installed) {
+        this.note = problem ?? `${HARNESSES[id].title} is still missing. ${HARNESSES[id].install}`;
+        return this.app.redraw();
+      }
+      if (this.known[id].signedIn) return this.ready(id);
+    }
+    // Straight on to the sign-in, also right after installing.
+    const problem = await this.lend(() => this.connect(id));
     if (problem) this.note = problem;
     await this.check(id);
-    if (this.known[id].signedIn) this.onChange(id);
-    else if (!problem) this.note = `${title} is still not connected. Press Enter to try again.`;
+    if (this.known[id].signedIn) this.ready(id);
+    else if (!problem) this.note = `${HARNESSES[id].title} is still not connected. Press Enter to try again.`;
+  }
+
+  ready(id) {
+    this.moved = false;
+    this.onChange(id);
+    this.app.redraw();
+  }
+
+  async lend(job) {
+    this.busy = true;
+    try {
+      return await this.app.term.lend(job);
+    } finally {
+      this.busy = false;
+    }
   }
 
   draw(canvas, { t }) {
@@ -71,7 +103,7 @@ export class Accounts {
     canvas.text(x, y + 1, 'CrewDraft works with the plans you already have. One is enough.', { fg: C.grey }, w);
     y += 3;
     IDS.forEach((id, i) => {
-      const { title, install } = HARNESSES[id];
+      const { title } = HARNESSES[id];
       const found = this.known[id];
       const chosen = i === this.at;
       const [mark, word, fg] = !found ? [spin(t), 'checking', C.grey] : !found.installed ? ['○', 'not installed', C.coral] : found.signedIn ? ['●', 'connected', C.pitch] : found.signedIn === false ? ['○', 'not connected', C.coral] : ['○', 'could not check', C.amber];
@@ -82,7 +114,7 @@ export class Accounts {
       canvas.text(x + 3, y, title, { fg: C.chalk, bg, bold: true });
       canvas.text(x + 17, y, word + (found?.plan ? `, ${found.plan} plan` : ''), { fg, bg }, w - 17);
       if (found && found.installed && found.signedIn !== false) drawWindows(canvas, x + 3, y + 1, found, x + w);
-      else if (found && !found.installed) canvas.text(x + 3, y + 1, install, { fg: C.grey }, w - 3);
+      else if (found && !found.installed) canvas.text(x + 3, y + 1, 'Press Enter to install it with npm and sign in.', { fg: C.grey }, w - 3);
       else if (found) canvas.text(x + 3, y + 1, 'Press Enter to sign in. It opens in your browser.', { fg: C.grey }, w - 3);
       this.app.area?.(x - 1, y, w, 1, () => {
         this.at = i;
@@ -90,10 +122,11 @@ export class Accounts {
       });
       y += 4;
     });
-    if (this.note) canvas.text(x, y, this.note, { fg: C.amber }, w);
+    if (this.noGit) canvas.text(x, y++, 'Git is missing. CrewDraft needs it to fetch skills. Press g to install it.', { fg: C.coral }, w);
+    if (this.note) wrap(this.note, w).slice(0, 2).forEach((text, i) => canvas.text(x, y + i, text, { fg: C.amber }));
     else canvas.text(x, y, 'CrewDraft never sees your password.', { fg: C.mist }, w);
     const found = this.known[this.id];
     const any = IDS.some((id) => this.known[id]?.signedIn);
-    drawKeys(canvas, H - 1, [found?.installed && !found.signedIn && ['Enter', `connect ${HARNESSES[this.id].title}`], ['↑↓', 'choose'], ['r', 'check again'], ['Esc', any ? 'continue' : this.first ? 'later' : 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [found && !found.signedIn && ['Enter', `${found.installed ? 'connect' : 'install'} ${HARNESSES[this.id].title}`], this.noGit && ['g', 'install Git'], ['↑↓', 'choose'], ['r', 'check again'], ['Esc', any ? 'continue' : this.first ? 'later' : 'back']], 1, this.app);
   }
 }

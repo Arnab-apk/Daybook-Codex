@@ -6,6 +6,7 @@ import { isSession, place, readOutcome, short, time } from './words.js';
 export const title = 'Claude Code';
 export const maker = 'Claude';
 export const meter = 'usd';
+export const pack = '@anthropic-ai/claude-code';
 export const install = 'Get it at https://claude.com/claude-code';
 const MISSING = `Claude Code is not installed. ${install}`;
 const EDITS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);

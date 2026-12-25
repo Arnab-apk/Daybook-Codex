@@ -5,7 +5,7 @@ import { HARNESSES } from '../harness/index.js';
 import { line } from '../harness/process.js';
 
 /** Resolves with an error message, or null when all went well. */
-function lend(harness, args, cwd) {
+function lend(harness, args, { cwd, failed = null } = {}) {
   const { title, install, locate } = HARNESSES[harness];
   const program = locate();
   if (!program) return Promise.resolve(`${title} is not installed. ${install}`);
@@ -19,9 +19,9 @@ function lend(harness, args, cwd) {
       resolve(message);
     };
     child.on('error', (error) => end(error.code === 'ENOENT' ? `${title} is not installed.` : error.message));
-    child.on('close', () => end(null));
+    child.on('close', (code) => end(code === 0 ? null : failed));
   });
 }
 
-export const openSession = (dir, agent) => lend(agent.harness, HARNESSES[agent.harness].sessionArgs(agent), dir);
-export const signIn = (harness) => lend(harness, HARNESSES[harness].loginArgs);
+export const openSession = (dir, agent) => lend(agent.harness, HARNESSES[agent.harness].sessionArgs(agent), { cwd: dir });
+export const signIn = (harness) => lend(harness, HARNESSES[harness].loginArgs, { failed: `The sign-in did not finish. Press Enter to try again, or run this yourself: ${harness} ${HARNESSES[harness].loginArgs.join(' ')}` });

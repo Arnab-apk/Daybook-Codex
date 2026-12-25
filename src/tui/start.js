@@ -7,6 +7,7 @@ import { Engine } from '../crew/engine.js';
 import { planCrew } from '../draft.js';
 import { buildPicks, draftCrew } from '../flow.js';
 import { loadCatalog, loadSource, scout } from '../scout.js';
+import { hasGit } from '../setup.js';
 import { cacheDir } from '../skills.js';
 import { buildSpec } from '../spec.js';
 import { planHeats, runHeats } from '../tryout/heats.js';
@@ -102,7 +103,12 @@ export async function startApp(options, { tour = false, accounts = false, idea =
     await mkdir(path.dirname(mark), { recursive: true });
     await writeFile(mark, '');
   };
-  const connect = () => once('connected', () => app.open(new Accounts({ first: true })));
+  // The first time, and whenever something is missing that nothing works without.
+  const connect = async () => {
+    const screen = () => app.open(new Accounts({ first: true }));
+    if (!installed().length || !hasGit()) await screen();
+    else await once('connected', screen);
+  };
   const crash = (error) => {
     term.leave();
     console.error(error);

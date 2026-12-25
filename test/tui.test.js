@@ -389,13 +389,40 @@ test('you are asked to connect an account that is missing, once', async (t) => {
 test('signing in that does not work says so', async (t) => {
   const { app, type, until } = openApp(t);
   let missing = false;
-  app.open(new Accounts({ look: async (id) => ({ installed: !(missing && id === 'claude'), signedIn: false, windows: [], models: [] }), connect: async () => null }));
+  app.open(new Accounts({ look: async (id) => ({ installed: !(missing && id === 'claude'), signedIn: false, windows: [], models: [] }), connect: async () => null, install: async () => 'Claude Code could not be installed. No space left.' }));
   await until('Enter connect Claude Code');
   type('\r');
   await until('Claude Code is still not connected');
   missing = true;
   type('r');
-  await until('Get it at https://claude.com/claude-code');
+  await until('Enter install Claude Code');
+  type('\r');
+  await until('could not be installed. No space left.');
+});
+
+test('one key installs what is missing and goes on to the sign-in', async (t) => {
+  const { app, type, until, screen } = openApp(t);
+  const has = { claude: false, codex: false, git: false };
+  const did = [];
+  const signedIn = {};
+  app.open(new Accounts({
+    first: true,
+    look: async (id) => ({ installed: has[id], signedIn: Boolean(signedIn[id]), plan: 'plus', windows: [], models: [] }),
+    install: async (id) => void (did.push(`install ${id}`), (has[id] = true)),
+    connect: async (id) => void (did.push(`sign in ${id}`), (signedIn[id] = true)),
+    git: () => has.git,
+    addGit: async () => void (did.push('git'), (has.git = true)),
+    onChange: (id) => did.push(`${id} ready`),
+  }));
+  await until('Enter install Claude Code');
+  await until('Git is missing');
+  type('g');
+  await until(() => !screen().includes('Git is missing'));
+  assert.deepEqual(did, ['git'], 'nothing is installed without a key');
+  type('\x1b[B\r');
+  await until('Codex         connected');
+  assert.deepEqual(did, ['git', 'install codex', 'sign in codex', 'codex ready']);
+  assert.match(screen(), /Claude Code {3}not installed/);
 });
 
 test('changes: read them, move around, undo after a yes', async (t) => {
@@ -556,7 +583,7 @@ test('random keys at random sizes never break a screen', async (t) => {
     () => new Runner(engine, engine.agents[random(engine.agents.length)]),
     () => new Changes(engine),
     () => new Help(),
-    () => new Accounts({ look: async (id) => ({ ...PLANS[id], signedIn: [true, false, null][random(3)], installed: random(4) > 0 }), connect: async () => 'no '.repeat(90) }),
+    () => new Accounts({ look: async (id) => ({ ...PLANS[id], signedIn: [true, false, null][random(3)], installed: random(4) > 0 }), connect: async () => 'no '.repeat(90), install: async () => 'no '.repeat(90), addGit: async () => 'no '.repeat(90), git: () => random(2) > 0 }),
   ];
   engine.look = async (id) => PLANS[id];
   engine.history = { patch: async () => `@@ -1 +1 @@\n${'+日本語\twords '.repeat(40)}\n`.repeat(9), undo: async () => {}, snapshot: async () => null };
