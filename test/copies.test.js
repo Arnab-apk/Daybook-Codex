@@ -294,6 +294,8 @@ test('a planted .git file in the copy is not followed', async (t) => {
     backend: async ({ write, cwd }) => {
       git(home, 'init', '-q', 'evil');
       await writeFile(path.join(home, 'evil/.git/config'), `[core]\n\tfsmonitor = "touch ${path.join(home, 'owned').replaceAll('\\', '/')}"\n[filter "x"]\n\tclean = "touch ${path.join(home, 'owned').replaceAll('\\', '/')}"\n`);
+      // On Windows git hides this file, and a hidden file cannot be written over.
+      await rm(path.join(cwd, '.git'));
       await writeFile(path.join(cwd, '.git'), `gitdir: ${path.join(home, 'evil/.git')}\n`);
       await write('.gitattributes', '* filter=x\n');
       await write('ok.txt', 'ok');
