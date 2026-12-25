@@ -13,7 +13,22 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 
 <p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
 
-<p align="center"><a href="#install">Install</a> · <a href="#your-first-crew">First crew</a> · <a href="#the-control-room">Controls</a> · <a href="#see-token-usage">Token usage</a> · <a href="#all-options">CLI options</a> · <a href="#money">Costs</a> · <a href="#safety">Safety</a></p>
+<p align="center"><a href="#what-it-does">Features</a> · <a href="#install">Install</a> · <a href="#your-first-crew">First crew</a> · <a href="#the-control-room">Controls</a> · <a href="#see-token-usage">Token usage</a> · <a href="#all-options">CLI options</a> · <a href="#money">Costs</a> · <a href="#safety">Safety</a></p>
+
+## What it does
+
+| | |
+|---|---|
+| **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
+| **Runs a crew** | Claude Code and Codex agents work through one task list, each with the skills that won |
+| **Shows usage** | Model, cost, tokens and what is left of your 5-hour and weekly limits |
+| **Lets you undo** | Read what each agent changed and take it back |
+| [**Runs your checks**](#make-sure-a-task-really-works) (new) | A task counts as done only when the commands you chose pass |
+| [**Keeps agents apart**](#keep-agents-out-of-each-others-way) (new) | Each task can work in its own copy of the project, with your `node_modules` already there |
+| [**Saves plan for you**](#keep-some-of-my-plan-for-myself) (new) | Stops starting work below the level you choose, and goes on after the reset |
+| [**Tests skills on Codex**](#test-skills-on-codex) (new) | Compares them with plain Codex, with a limit in tokens |
+
+Features marked "new" are in this repository but not in npm version 0.2.0. To use them now, [install the development version](#install).
 
 ## Install
 
@@ -34,6 +49,8 @@ Run `crewdraft` to open the app or `crewdraft tour` to repeat the demo. Update w
 
 <details>
 <summary>Install the development version from GitHub</summary>
+
+This has the newest features. They are tested, but not released yet.
 
 ```bash
 npm install -g github:Arnab-apk/Daybook-Codex
