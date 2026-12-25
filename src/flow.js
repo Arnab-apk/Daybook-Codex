@@ -1,0 +1,68 @@
+// The steps shared by the plain commands and the full-screen app.
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { CARD_FILE, cardSkills, makeCard, openCard } from './card.js';
+import { ConflictError, crewFiles, planCrew, writeCrew } from './draft.js';
+import { checkSkill } from './safety.js';
+
+/** One pick per need, from tryout results where there are any. */
+export function buildPicks(slots, heatResults = []) {
+  return slots
+    .filter((slot) => slot.candidates.length)
+    .map((slot) => {
+      const best = slot.candidates[0];
+      const heat = heatResults.find((h) => h.need === slot.need);
+      const tested = heat?.rivals.filter((r) => r.verdict !== 'unsure') ?? [];
+      // No result to go on, so the best match plays and is marked as untested.
+      if (!tested.length) return { need: slot.need, skill: best.skill, files: best.files, verdict: 'untested', reason: best.reasons[0] ?? best.skill.why };
+      if (heat.winner) {
+        const { skill, files } = slot.candidates.find((c) => c.skill.id === heat.winner.id);
+        return { need: slot.need, skill, files, verdict: 'drafted', reason: heat.winner.reason, scoreGap: heat.winner.scoreGap, costGap: heat.winner.costGap, runs: heat.winner.runs };
+      }
+      const closest = [...tested].sort((a, b) => b.scoreGap - a.scoreGap)[0];
+      return { need: slot.need, skill: null, files: null, verdict: closest.verdict, reason: `${closest.name}: ${closest.reason}`, scoreGap: closest.scoreGap, costGap: closest.costGap, runs: closest.runs };
+    });
+}
+
+/** Writes the crew and its card. Returns what was written. */
+export async function draftCrew(dir, spec, picks, { force = false, model = null } = {}) {
+  const crew = planCrew(spec, picks);
+  const files = crewFiles(spec, crew, picks.filter((p) => p.skill).map((p) => p.files));
+  const card = Buffer.from(`${JSON.stringify(makeCard(spec, picks, { model }), null, 2)}\n`);
+  const cardPath = path.join(dir, CARD_FILE);
+  if (existsSync(cardPath) && !force && !(await readFile(cardPath)).equals(card)) throw new ConflictError([CARD_FILE]);
+  const written = await writeCrew(dir, files, { force });
+  await writeFile(cardPath, card);
+  return { crew, written: [...written, CARD_FILE] };
+}
+
+const GAP = (n) => `${Math.round(Math.abs(n) * 100)}%`;
+
+/** Rebuilds the words from the card's numbers. A card cannot bring its own text. */
+export function describePick(pick) {
+  if (pick.verdict === 'untested') return 'not tested';
+  if (pick.verdict === 'unsure') return 'too few runs to tell';
+  if (pick.verdict === 'benched') return 'no clear difference from plain Claude';
+  const cost = pick.costGap === null ? '' : `, ${GAP(pick.costGap)} ${pick.costGap < 0 ? 'cheaper' : 'more expensive'}`;
+  if (pick.scoreGap === null) return pick.verdict;
+  if (Math.abs(pick.scoreGap) < 0.03) return `same results${cost}`;
+  return `passed ${GAP(pick.scoreGap)} ${pick.scoreGap > 0 ? 'more' : 'fewer'} checks${cost}`;
+}
+
+/** Opens a card and fetches and scans its skills. Changes nothing. */
+export async function loadCrew(from, { scanner, fetcher, trusted = new Set() } = {}) {
+  const card = await openCard(from, { fetcher });
+  const skills = await cardSkills(card.picks);
+  const byName = new Map(skills.map((s) => [s.name, s]));
+  const picks = await Promise.all(
+    card.picks.map(async (pick) => {
+      if (!pick.skill) return { ...pick, files: null, reason: describePick(pick) };
+      const files = byName.get(pick.skill.name);
+      // Only the exact version we picked by hand counts as trusted.
+      const safety = await checkSkill(files, { trusted: trusted.has(pick.skill.sha256), scanner });
+      return { ...pick, files, safety, reason: describePick(pick) };
+    }),
+  );
+  return { ...card, picks };
+}
