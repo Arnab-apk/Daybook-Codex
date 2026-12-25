@@ -152,6 +152,14 @@ export class Canvas {
     return at_x;
   }
 
+  /** True for an empty cell that is not next to a word. */
+  free(x, y) {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return false;
+    const row = y * this.width;
+    for (let i = Math.max(0, x - 1); i <= Math.min(this.width - 1, x + 1); i++) if (this.ch[row + i] !== ' ') return false;
+    return true;
+  }
+
   fill(x, y, w, h, bg, ch = ' ') {
     for (let row = Math.max(0, y); row < Math.min(this.height, y + h); row++) {
       for (let col = Math.max(0, x); col < Math.min(this.width, x + w); col++) {

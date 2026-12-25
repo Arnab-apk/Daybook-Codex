@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Engine } from '../src/crew/engine.js';
 import { crewFiles, planCrew, writeCrew } from '../src/draft.js';
 import { buildSpec } from '../src/spec.js';
@@ -17,7 +18,14 @@ import { Signing } from '../src/tui/signing.js';
 import { readKeys } from '../src/tui/term.js';
 import { practiceTurn, runTour, Welcome } from '../src/tui/tour.js';
 import { Trust } from '../src/tui/trust.js';
+import { Accounts } from '../src/tui/accounts.js';
+import { Changes } from '../src/tui/changes.js';
+import { Help } from '../src/tui/help.js';
+import { Runner } from '../src/tui/runner.js';
 import { fakeTerminal, openApp } from './helpers/screen.js';
+
+// Random keys must never start the real programs, or a sign-in.
+process.env.CREWDRAFT_AGENT = process.env.CREWDRAFT_CODEX = fileURLToPath(new URL('./helpers/nothing.mjs', import.meta.url));
 
 const names = (text) => readKeys(text).keys.map((k) => k.name);
 
@@ -71,7 +79,8 @@ test('keys, arrows and pastes', () => {
   assert.deepEqual(readKeys('\x1b[200~half'), { keys: [], rest: '\x1b[200~half' });
   assert.deepEqual(readKeys('a\x1b['), { keys: [{ name: 'a', text: 'a' }], rest: '\x1b[' });
   assert.deepEqual(names('é👩'), ['é', '👩']);
-  assert.deepEqual(names('\x1b[<0;10;10M\x1b[?1;2c'), [], 'unknown codes are dropped');
+  assert.deepEqual(names('\x1b[?1;2c\x1b[<2;5;5M\x1b[<0;5;5m'), [], 'unknown codes, right clicks and letting go are dropped');
+  assert.deepEqual(readKeys('\x1b[<0;10;3M\x1b[<64;1;1M').keys, [{ name: 'click', x: 9, y: 2 }, { name: 'wheel-up', x: 0, y: 0 }]);
 });
 
 test('typing, editing and pasting on one line', () => {
@@ -120,7 +129,8 @@ test('puts the terminal back, and sends only rows that changed', () => {
   term.leave();
   term.leave();
   assert.equal(input.raw, false);
-  assert.ok(output.sent.endsWith('\x1b[?25h\x1b[?1049l'));
+  assert.ok(output.sent.endsWith('\x1b[?25h\x1b[?1049l\x1b[23;2t'));
+  assert.ok(output.sent.includes('\x1b[?1000l'), 'the mouse works normally again');
   assert.equal(input.listenerCount('data'), 0);
 });
 
@@ -142,7 +152,7 @@ async function practice(t, options = {}) {
   process.env.CREWDRAFT_CACHE = path.join(dir, 'cache');
   const spec = buildSpec('meals for hostels');
   await writeCrew(dir, crewFiles(spec, planCrew(spec, []), []));
-  const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, 0), ...options }).load();
+  const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, 0), look: async () => ({ installed: true, signedIn: true, windows: [], models: [] }), ...options }).load();
   t.after(async () => {
     await engine.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -269,11 +279,11 @@ test('the control room: plan, run, answer, approve, finish', async (t) => {
   const engine = await practice(t);
   const { app, type, until, screen } = openApp(t);
   const closed = app.open(new Room(engine, { name: 'meals' }));
-  await until('No tasks yet');
+  await until('None yet. Press p to plan.');
   type('p');
   await until('What must the first version do?');
   type('book a meal\r');
-  await until('Tasks 0/4');
+  await until('TASKS 0/4');
   type('a');
   await until('Frontend needs you. Press Space to go there.');
   type(' ');
@@ -292,7 +302,7 @@ test('the control room: plan, run, answer, approve, finish', async (t) => {
   await new Promise((r) => setTimeout(r, 450));
   type('y');
   await until('Every task is done.');
-  assert.match(screen(), /Tasks 4\/4/);
+  assert.match(screen(), /TASKS 4\/4/);
   type('q');
   assert.equal(await closed, 'quit');
 });
@@ -305,7 +315,7 @@ test('the control room: quitting while someone works asks once', async (t) => {
   const closed = app.open(new Room(engine));
   await until('T1');
   type('\r');
-  await until('1 working');
+  await until('1 working, 1 to go');
   type('q');
   await until('Press q again to stop it and quit');
   type('s');
@@ -313,6 +323,150 @@ test('the control room: quitting while someone works asks once', async (t) => {
   type('q');
   assert.equal(await closed, 'quit');
   void screen;
+});
+
+const PLANS = {
+  claude: { installed: true, signedIn: true, plan: 'pro', windows: [{ name: '5h', used: 38, until: Date.now() + 3600_000 }, { name: 'week', used: 95, until: null }], models: [{ id: 'default', title: 'Default', name: 'claude-opus-5-6' }, { id: 'sonnet', title: 'Sonnet', name: 'claude-sonnet-5-6', about: 'Sonnet' }] },
+  codex: { installed: true, signedIn: true, plan: 'plus', windows: [], models: [{ id: 'gpt-9-sol', name: 'gpt-9-sol', normal: true, about: 'Everyday' }] },
+};
+
+test('what is left of the plan is on screen, and never made up', async (t) => {
+  const engine = await practice(t, { harness: 'claude', look: async (id) => PLANS[id] });
+  engine.assign('backend', { harness: 'codex' });
+  const { app, until, screen } = openApp(t);
+  app.open(new Room(engine));
+  await until('Claude 5h 62%  week 5%');
+  await until('Codex  limits not shared');
+  assert.match(screen(), /\$0\.00 of \$5\.00 +0 of 2M tokens/);
+});
+
+test('choosing who runs an agent, and with which model', async (t) => {
+  const engine = await practice(t, { harness: 'claude', look: async (id) => PLANS[id] });
+  const { app, type, until, screen } = openApp(t);
+  app.open(new Room(engine));
+  await until('AGENTS');
+  type('2x');
+  await until('Who runs Frontend?');
+  await until('resets');
+  await until('Opus 5.6, what Claude Code picks itself');
+  type('\t');
+  await until('GPT-9 Sol, what Codex picks itself');
+  type('\x1b[B\r');
+  await until('Frontend now runs on Codex with GPT-9 Sol');
+  assert.deepEqual([engine.agent('frontend').harness, engine.agent('frontend').model, engine.agent('backend').harness], ['codex', 'gpt-9-sol', 'claude']);
+  assert.match(screen(), /Codex, GPT-9 Sol/);
+  type('x');
+  await until('Who runs Frontend?');
+  type('\tA');
+  await until('Everyone who is free now runs on Claude Code');
+  assert.ok(engine.agents.every((a) => a.harness === 'claude' && a.model === null));
+});
+
+test('you are asked to connect an account that is missing, once', async (t) => {
+  const signedIn = { claude: false, codex: true };
+  const engine = await practice(t, { harness: 'claude', look: async (id) => ({ ...PLANS[id], signedIn: signedIn[id] }) });
+  const { app, type, until } = openApp(t);
+  app.open(new Room(engine));
+  await until(() => app.view instanceof Accounts);
+  // A different one for the test, so no real program is asked.
+  app.view.close();
+  assert.ok(app.view instanceof Room);
+  engine.changed();
+  assert.ok(app.view instanceof Room, 'not again');
+
+  const connected = [];
+  const accounts = new Accounts({ first: true, look: async (id) => ({ ...PLANS[id], signedIn: signedIn[id] }), connect: async (id) => void (connected.push(id), (signedIn[id] = true)), onChange: (id) => connected.push(`${id} ok`) });
+  const done = app.open(accounts);
+  await until('Claude Code   not connected');
+  await until('Enter connect Claude Code');
+  type('\r');
+  await until('Claude Code   connected, pro plan');
+  assert.deepEqual(connected, ['claude', 'claude ok']);
+  type('\x1b');
+  assert.equal((await done).claude.signedIn, true);
+});
+
+test('signing in that does not work says so', async (t) => {
+  const { app, type, until } = openApp(t);
+  let missing = false;
+  app.open(new Accounts({ look: async (id) => ({ installed: !(missing && id === 'claude'), signedIn: false, windows: [], models: [] }), connect: async () => null }));
+  await until('Enter connect Claude Code');
+  type('\r');
+  await until('Claude Code is still not connected');
+  missing = true;
+  type('r');
+  await until('Get it at https://claude.com/claude-code');
+});
+
+test('changes: read them, move around, undo after a yes', async (t) => {
+  const engine = await practice(t);
+  const undone = [];
+  engine.history = { patch: async (from, to, [file]) => `diff --git a/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@ start\n-old ${file}\n+new ${file}\n`, undo: async (...a) => void undone.push(a), snapshot: async () => null };
+  const { app, type, until, screen } = openApp(t);
+  app.open(new Changes(engine));
+  await until('No agent has changed a file yet.');
+  app.view.close();
+  const file = (path, more) => ({ path, status: 'changed', add: 1, del: 1, ...more });
+  engine.changes.push({ agent: 'backend', title: 'Backend', task: 'T1', about: 'Tables', from: 'a', to: 'b', files: [file('db.sql')] }, { agent: 'frontend', title: 'Frontend', task: 'T2', about: 'Page', from: 'b', to: 'c', files: [file('page.js'), file('x.css', { unsure: true })] });
+  app.open(new Changes(engine, { agent: 'frontend' }));
+  await until('+new page.js');
+  assert.match(screen(), /Frontend {2}T2 Page.*2 of 2[\s\S]*x\.css \(maybe someone else\)/);
+  assert.doesNotMatch(screen(), /diff --git/);
+  type('\x1b[B');
+  await until('+new x.css');
+  type('\x1b[D');
+  await until('+new db.sql');
+  type('u');
+  await until('Take back this file, as they were before Backend began?');
+  type('n');
+  await until('u undo');
+  assert.equal(undone.length, 0);
+  type('uy');
+  await until(() => undone.length === 1);
+  assert.deepEqual(undone[0], ['a', 'b', ['db.sql']]);
+  await until('undone');
+});
+
+test('the mouse: choose an agent, press a key on screen, read back', async (t) => {
+  const engine = await practice(t);
+  for (let i = 0; i < 80; i++) engine.log(engine.agent('backend'), 'tool', `step ${i}`);
+  const { app, type, until, screen } = openApp(t);
+  app.open(new Room(engine));
+  await until('AGENTS');
+  const find = (text) => {
+    const rows = screen().split('\n');
+    const y = rows.findIndex((r) => r.includes(text));
+    return [rows[y].indexOf(text) + 1, y + 1];
+  };
+  const click = (text) => type(`\x1b[<0;${find(text).join(';')}M`);
+  click('Backend');
+  await until('step 79');
+  type('\x1b[<64;60;10M');
+  await until('PgDn: newest');
+  click('message');
+  await until('Say something to Backend');
+  type('\x1b');
+  await until('all keys');
+  type('\x1b[<0;200;200M');
+  assert.ok(app.view instanceof Room);
+});
+
+test('a sound and the window title call you, once for each agent', async (t) => {
+  const engine = await practice(t);
+  const { app, output, until } = openApp(t);
+  app.open(new Room(engine));
+  await until('AGENTS');
+  output.sent = '';
+  const bells = () => output.sent.replace(/\x1b\]2;[^\x07]*\x07/g, '').split('\x07').length - 1;
+  Object.assign(engine.agent('backend'), { status: 'waiting', ask: { kind: 'question', text: 'Which?' } });
+  engine.changed();
+  engine.changed();
+  assert.equal(bells(), 1);
+  assert.match(output.sent, /\x1b\]2;CrewDraft: Backend needs you\x07/);
+  app.mute = true;
+  Object.assign(engine.agent('tester'), { status: 'waiting', ask: { kind: 'question', text: 'What?' } });
+  engine.changed();
+  assert.equal(bells(), 1);
 });
 
 test('a command that does not fit on screen cannot be approved', async (t) => {
@@ -334,7 +488,7 @@ test('a command that does not fit on screen cannot be approved', async (t) => {
 test('the tour can be finished by following it', async (t) => {
   const { app, type, until } = openApp(t);
   const tour = runTour(app, { pace: 0.02 });
-  for (const [see, press] of [['This is your crew', '\x1b[C'], ['The lead plans the work', 'p'], ['What must the first', '\r'], ['There is the plan', 'a'], ['A hand is up!', 'm'], ['Say something to Frontend', 'blue\r'], ['Shipper wants to run a command', 'y'], ['That is all of it!', '\r']]) {
+  for (const [see, press] of [['This is your crew', '\x1b[C'], ['The lead plans the work', 'p'], ['What must the first', '\r'], ['There is the plan', 'a'], ['Frontend needs you. It has', 'm'], ['Say something to Frontend', 'blue\r'], ['Shipper wants to run a command', 'y'], ['That is all of it!', '\r']]) {
     await until(see);
     if (press === 'y') await new Promise((r) => setTimeout(r, 450));
     type(press);
@@ -384,7 +538,7 @@ test('calm mode draws nothing while nothing happens', async (t) => {
 test('random keys at random sizes never break a screen', async (t) => {
   let seed = Number(process.env.SEED) || 20261225;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  const keys = ['\r', '\t', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', ' ', 'a', 'm', 'y', 'n', 'p', 's', 'd', 'k', 'x', 'r', '1', '2', '3', '5', '9', '+', '-', '?', '\x7f', '\x1b[5~', '\x1b[6~', '日', '👩‍💻', '\x06', '\x17', '\x1b[200~paste\r\n\x1b[201~'];
+  const keys = ['\r', '\t', '\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', ' ', 'a', 'm', 'y', 'n', 'p', 's', 'd', 'k', 'x', 'r', '1', '2', '3', '5', '9', '+', '-', '?', '\x7f', '\x1b[5~', '\x1b[6~', '日', '👩‍💻', '\x06', '\x17', '\x1b[200~paste\r\n\x1b[201~', 'v', 'c', 'u', 'A', '\x1b', '\x1b[<64;9;9M', '\x1b[<65;9;9M', 'click', 'click', 'click'];
   const engine = await practice(t);
   await writeFile(engine.boardFile, `${await readFile(engine.boardFile, 'utf8')}${Array.from({ length: 30 }, (_, i) => `- [ ] T${i + 1} @${['backend', 'frontend', 'nobody', 'tester'][i % 4]} ${'long 日本語 title '.repeat(i % 5)}x${i ? ` (after T${i})` : ''}`).join('\n')}\n`);
   engine.readBoard();
@@ -399,11 +553,19 @@ test('random keys at random sizes never break a screen', async (t) => {
     () => new Race({ heats: Array.from({ length: 7 }, () => heat(random(6))), rounds: 5, budget: 5, perRun: 0.5, model: 'm', run: async (o) => (o.onEvent({ type: 'plan', total: 9, saved: 1 }), { results: [], spent: 0, stopped: random(2) ? { why: 'budget' } : null }) }),
     () => new Signing({ crew, picks: [], folder: '/tmp/x', write: async () => { throw new Error('no '.repeat(200)); } }),
     () => new Room(engine, { name: '日本 '.repeat(30) }),
+    () => new Runner(engine, engine.agents[random(engine.agents.length)]),
+    () => new Changes(engine),
+    () => new Help(),
+    () => new Accounts({ look: async (id) => ({ ...PLANS[id], signedIn: [true, false, null][random(3)], installed: random(4) > 0 }), connect: async () => 'no '.repeat(90) }),
   ];
+  engine.look = async (id) => PLANS[id];
+  engine.history = { patch: async () => `@@ -1 +1 @@\n${'+日本語\twords '.repeat(40)}\n`.repeat(9), undo: async () => {}, snapshot: async () => null };
+  for (let i = 0; i < 9; i++) engine.changes.push({ agent: 'backend', title: 'Backend', task: 'T1', about: '日本 '.repeat(i * 4), files: Array.from({ length: i * 5 + 1 }, (_, n) => ({ path: `${'dir/'.repeat(n)}日本.js`, status: ['new', 'deleted', 'changed'][n % 3], add: n * 999, del: n, unsure: n % 2 > 0 })) });
   for (let i = 0; i < 900; i++) {
     if (!app.view) app.open(make[random(make.length)]());
     if (random(5) === 0) resize(20 + random(180), 8 + random(60));
-    type(keys[random(keys.length)]);
+    const key = keys[random(keys.length)];
+    type(key === 'click' ? `\x1b[<0;${1 + random(term.canvas.width)};${1 + random(term.canvas.height)}M` : key);
     app.frame();
     const { canvas } = term;
     for (let y = 0; y < canvas.height; y++) assert.ok(textWidth(canvas.row(y, () => '')) <= canvas.width, `row ${y} too wide after ${i} keys`);

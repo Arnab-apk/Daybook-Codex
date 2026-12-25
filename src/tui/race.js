@@ -106,7 +106,7 @@ export class Race {
     };
     const note = stopped ? words[stopped.why] : this.phase === 'done' ? 'Winners join the crew. Everything else stays home.' : this.notice;
     wrap(note, W - 2).slice(0, 2).forEach((line, i) => canvas.text(1, H - 3 + i, line, { fg: stopped && stopped.why !== 'budget' ? C.coral : C.grey }));
-    drawKeys(canvas, H - 1, this.phase === 'done' ? [['Enter', 'draft the crew'], stopped && ['r', 'go on'], ['↑↓', 'look around'], ['Esc', 'back']] : [['s', 'stop'], ['↑↓', 'switch job']]);
+    drawKeys(canvas, H - 1, this.phase === 'done' ? [['Enter', 'draft the crew'], stopped && ['r', 'go on'], ['↑↓', 'look around'], ['Esc', 'back']] : [['s', 'stop'], ['↑↓', 'switch job']], 1, this.app);
   }
 
   question(canvas, W, H, { t }) {
@@ -131,7 +131,7 @@ export class Race {
     }
     canvas.box(x, y, w, h, { fg: C.amber, title: 'Ready for tryouts?', titleStyle: { fg: C.chalk, bold: true } });
     lines.forEach((line, i) => canvas.text(x + 3, y + 2 + i, line, { fg: line.startsWith('Limit') ? C.amber : line.startsWith('     ') ? C.grey : C.chalk }));
-    drawKeys(canvas, H - 1, [['Enter', 'start'], ['+-', 'limit'], ['d', 'skip, pick by match'], ['Esc', 'back']]);
+    drawKeys(canvas, H - 1, [['Enter', 'start'], ['+-', 'limit'], ['d', 'skip, pick by match'], ['Esc', 'back']], 1, this.app);
   }
 
   track(canvas, y, W, heat, { t, dt }) {

@@ -9,12 +9,16 @@ const ROWS = [
   ['Answer an agent'],
   ['Space', 'Go to the next one that needs you'],
   ['y  n', 'Yes or no to what it asks'],
-  ['m', 'Send it a message'],
-  ['o', 'Open its full Claude Code session'],
-  ['Move around'],
+  ['m', 'Send it a message, also while it works'],
+  ['o', 'Open its full Claude Code or Codex session'],
+  ['Look closer'],
+  ['v', 'See what it changed, and undo it'],
   ['← → 1-6', 'Choose an agent'],
   ['↑ ↓', 'Choose a task'],
-  ['PgUp PgDn', 'Read back what an agent did'],
+  ['PgUp PgDn', 'Read back what it did. The mouse wheel works too'],
+  ['Set things up'],
+  ['x', 'Choose Claude Code or Codex, and the model'],
+  ['c', 'Connect your accounts'],
   ['+ -', 'Raise or lower the spending limit'],
   ['q', 'Quit. Sessions are kept for next time'],
 ];
@@ -25,18 +29,22 @@ export class Help {
   }
 
   draw(canvas) {
-    const w = Math.min(62, canvas.width - 2);
-    const h = Math.min(ROWS.length + 4, canvas.height);
-    const x = Math.floor((canvas.width - w) / 2);
-    const y = Math.max(0, Math.floor((canvas.height - h) / 2));
-    canvas.box(x, y, w, h, { fg: C.amber, title: 'Keys' });
-    ROWS.slice(0, h - 3).forEach(([key, text], i) => {
-      if (!text) canvas.text(x + 2, y + 1 + i, key, { fg: C.chalk, bold: true });
-      else {
-        canvas.text(x + 4, y + 1 + i, key, { fg: C.amber, bold: true });
-        canvas.text(x + 16, y + 1 + i, text, { fg: C.grey }, w - 18);
+    const { width: W, height: H } = canvas;
+    const heads = ROWS.filter((r) => !r[1]).length;
+    // One empty line before each group, when there is room for them.
+    const airy = H >= ROWS.length + heads + 4;
+    const x = Math.max(2, Math.floor((W - 60) / 2));
+    let y = Math.max(0, Math.floor((H - ROWS.length - (airy ? heads : 0) - 2) / 2));
+    for (const [key, text] of ROWS) {
+      if (y >= H - 1) break;
+      if (!text) {
+        if (airy) y++;
+        canvas.text(x, y++, key, { fg: C.chalk, bold: true });
+        continue;
       }
-    });
-    canvas.text(x + 2, y + h - 2, 'Press any key to go back', { fg: C.dusk });
+      canvas.text(x + 2, y, key, { fg: C.amber, bold: true });
+      canvas.text(x + 14, y++, text, { fg: C.grey }, W - x - 15);
+    }
+    canvas.text(1, H - 1, 'Any key goes back. To mark text with the mouse, hold Shift.', { fg: C.mist });
   }
 }

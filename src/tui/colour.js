@@ -2,6 +2,7 @@
 export const C = {
   chalk: 0xf2efe6,
   grey: 0x8b919c,
+  mist: 0x747c8a,
   dusk: 0x4a5160,
   night: 0x1b202b,
   amber: 0xffc53d,
@@ -71,7 +72,7 @@ export function encoder(depth) {
     if (code !== undefined) return code;
     const parts = [0];
     if (at & 1) parts.push(1);
-    if (at & 2 || (depth === 0 && fg === C.dusk)) parts.push(2);
+    if (at & 2 || (depth === 0 && (fg === C.dusk || fg === C.mist))) parts.push(2);
     if (at & 4) parts.push(4);
     if (depth === 24) {
       if (fg >= 0) parts.push(38, 2, (fg >> 16) & 255, (fg >> 8) & 255, fg & 255);

@@ -7,8 +7,8 @@ const FRAME = 1000 / 15;
 export const HASTY = 400;
 
 export class App {
-  constructor(term, { calm = false } = {}) {
-    Object.assign(this, { term, calm, confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
+  constructor(term, { calm = false, mute = false } = {}) {
+    Object.assign(this, { term, calm, mute, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
     term.onKey = (key) => this.key(key);
     term.onResize = () => this.redraw();
   }
@@ -35,12 +35,32 @@ export class App {
   }
 
   key(key) {
-    // Always works, whatever a view does with its keys.
-    if (key.name === 'ctrl-c') return this.interrupt();
+    // Always works, whatever a view does with its keys. Except right after
+    // another program, where a second Ctrl+C was still meant for that one.
+    if (key.name === 'ctrl-c') return performance.now() - (this.term.returned ?? -Infinity) < 1000 ? undefined : this.interrupt();
+    if (key.name === 'click') return this.click(key);
     // A second tap on Enter must not answer a question you have not read.
     const hasty = this.view?.careful && ['enter', 'y'].includes(key.name) && performance.now() - this.view.since < HASTY;
     if (!hasty) this.view?.key?.(key);
     this.redraw();
+  }
+
+  /** Things on screen that can be clicked. Views add theirs while drawing. */
+  area(x, y, w, h, act) {
+    this.areas.push({ x, y, w, h, act });
+  }
+
+  click({ x, y }) {
+    // The last one drawn is on top.
+    const hit = this.areas.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h);
+    if (typeof hit?.act === 'string') this.key({ name: hit.act });
+    else hit?.act();
+    this.redraw();
+  }
+
+  /** A sound, for when somebody needs you and you may be looking elsewhere. */
+  alert() {
+    if (!this.mute) this.term.bell();
   }
 
   interrupt() {
@@ -72,6 +92,7 @@ export class App {
     this.confetti.step(dt);
     const { canvas } = this.term;
     canvas.clear();
+    this.areas = [];
     if (canvas.width < 50 || canvas.height < 16) {
       canvas.text(1, 1, 'Please make this window bigger.', { fg: C.amber });
       canvas.text(1, 2, 'At least 50 wide and 16 high.', { fg: C.grey });
@@ -95,11 +116,21 @@ export class App {
   }
 }
 
-/** Keys shown at the bottom: [['a', 'start all'], ...]. Drops the last ones when there is no room. */
-export function drawKeys(canvas, y, keys, x = 1) {
+const PRESS = { Enter: 'enter', Space: ' ', Esc: 'esc', Tab: 'tab', 'Ctrl+F': 'ctrl-f', 'Ctrl+O': 'ctrl-o' };
+
+/**
+ * Keys shown at the bottom: [['a', 'start all'], ...]. Drops the last ones when
+ * there is no room. With an app, each can also be clicked.
+ */
+export function drawKeys(canvas, y, keys, x = 1, app = null, width = canvas.width) {
   for (const [key, label] of keys.filter(Boolean)) {
-    if (x + key.length + label.length + 3 > canvas.width) break;
+    if (x + key.length + label.length + 3 > width) break;
+    const from = x;
     x = canvas.text(x, y, key, { fg: C.amber, bold: true });
-    x = canvas.text(x + 1, y, label, { fg: C.grey }) + 2;
+    x = canvas.text(x + 1, y, label, { fg: C.grey });
+    const press = PRESS[key] ?? (key.length === 1 ? key : null);
+    if (press) app?.area?.(from, y, x - from, 1, press);
+    x += 2;
   }
+  return x;
 }

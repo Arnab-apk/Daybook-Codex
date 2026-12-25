@@ -89,7 +89,7 @@ export class Scouting {
     canvas.text(1, 0, clip(this.idea, W - 2), { fg: C.chalk, bold: true });
     if (this.error) {
       wrap(this.error.message, W - 4).slice(0, H - 6).forEach((line, i) => canvas.text(2, 3 + i, line, { fg: C.coral }));
-      return drawKeys(canvas, H - 1, [['r', 'try again'], ['Esc', 'back']]);
+      return drawKeys(canvas, H - 1, [['r', 'try again'], ['Esc', 'back']], 1, this.app);
     }
     if (!this.result) {
       this.age = 0;
@@ -151,7 +151,7 @@ export class Scouting {
       notes.flatMap((note) => wrap(note, W - 2).map((l, i) => [l, note.startsWith('!') ? C.amber : C.grey, i])).slice(0, detail - 1).forEach(([l, fg], i) => canvas.text(1, y + 1 + i, l, { fg }));
     } else canvas.text(1, y, 'No skills fit. You can still set up a crew without extra skills.', { fg: C.grey });
     if (removed.length) canvas.text(1, 3, `Removed as unsafe: ${removed.map((r) => r.id).join(', ')}`, { fg: C.coral }, W - 2);
-    drawKeys(canvas, H - 1, [['Enter', 'try them out'], ['d', 'skip tryouts'], ['Space', 'in or out'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']]);
+    drawKeys(canvas, H - 1, [['Enter', 'try them out'], ['d', 'skip tryouts'], ['Space', 'in or out'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']], 1, this.app);
   }
 
   radar(canvas, W, H, t) {
@@ -182,6 +182,6 @@ export class Scouting {
     canvas.text(Math.floor((W - textWidth(text)) / 2), H - 4, text, { fg: C.chalk });
     const slow = 'The first scout downloads the skills. Later ones are instant.';
     canvas.text(Math.floor((W - slow.length) / 2), H - 3, slow, { fg: C.dusk });
-    drawKeys(canvas, H - 1, [['Esc', 'back']]);
+    drawKeys(canvas, H - 1, [['Esc', 'back']], 1, this.app);
   }
 }

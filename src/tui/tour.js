@@ -31,11 +31,12 @@ const DONE = { T1: 'tables are ready and checked', T3: 'booking a meal works fro
 /** Same shape as runTurn, but it only pretends. */
 export function practiceTurn(dir, pace = 1) {
   const cost = {};
-  return async (prompt, { role, session, signal, onEvent }) => {
+  return async (prompt, { harness, role, session, signal, onEvent }) => {
     const id = role === null ? 'plan' : (prompt.match(/Do task (T\d+)/)?.[1] ?? session);
     const steps = WORK[session ? `${id} more` : id] ?? [];
     const spent = (cents) => (cost[id] = (cost[id] ?? 0) + cents / 100);
-    const end = (outcome) => ({ session: id, cost: cost[id] ?? 0, ...outcome });
+    // Dollars for one, tokens for the other, like the real ones.
+    const end = (outcome) => ({ session: id, ...(harness === 'codex' ? { tokens: Math.round((cost[id] ?? 0) * 200_000) } : { cost: cost[id] ?? 0 }), ...outcome });
     for (const [type, text] of steps) {
       await new Promise((r) => setTimeout(r, (650 + Math.random() * 650) * pace));
       if (signal.aborted) return end({ kind: 'stopped', text: 'stopped by you' });
@@ -56,18 +57,27 @@ export function practiceTurn(dir, pace = 1) {
   };
 }
 
+/** Made-up numbers, for a crew that is made up too. */
+const practiceLook = async (id) => ({
+  installed: true,
+  signedIn: true,
+  plan: 'practice',
+  windows: [{ name: '5h', used: id === 'codex' ? 12 : 38, until: Date.now() + 2 * 3600_000 }, { name: 'week', used: id === 'codex' ? 45 : 21, until: Date.now() + 70 * 3600_000 }],
+  models: id === 'codex' ? [{ id: 'gpt-6.2-sol', name: 'gpt-6.2-sol', normal: true, about: 'For everyday work' }] : [{ id: 'sonnet', title: 'Sonnet', name: 'claude-sonnet-5-6', normal: true, about: 'For everyday work' }, { id: 'opus', title: 'Opus', name: 'claude-opus-5-6', about: 'For hard work' }],
+});
+
 const who = (engine, kind) => engine.agents.findIndex((a) => a.ask?.kind === kind);
 
 const STEPS = [
-  { say: 'This is your crew. Each player is one AI agent with its own job.', keys: [['→', 'look at the next one']], done: (s) => s.selected },
+  { say: 'This is your crew. Each one is an AI agent with its own job, run by Claude Code or Codex.', keys: [['→', 'look at the next one']], done: (s) => s.selected },
   { say: 'The lead plans the work. Tell it what the first version must do, or just press Enter twice.', keys: [['p', 'make a plan']], done: ({ engine }) => engine.tasks.length > 0 && engine.agent(LEAD).status === 'idle', busy: ({ engine }) => engine.working.length > 0 && 'The lead is planning. Its steps show up on the right.' },
-  { say: 'There is the plan, on the left. Each task has an owner, and some wait for others.', keys: [['a', 'start everything that is ready']], done: ({ engine }) => engine.auto || engine.working.length > 0 },
-  { say: 'Whoever runs is working. If one gets stuck, it raises a hand and the others keep going.', keys: [], done: ({ engine }) => who(engine, 'question') >= 0 },
-  { say: 'A hand is up! Frontend has a question.', keys: [['m', 'type an answer'], ['Enter', 'send it']], focus: 'question', done: ({ engine }) => who(engine, 'question') < 0 && engine.agent('frontend').turns > 0 },
+  { say: 'There is the plan. Each task has an owner, and some wait for others.', keys: [['a', 'start everything that is ready']], done: ({ engine }) => engine.auto || engine.working.length > 0 },
+  { say: 'The clocks show who is working. If one gets stuck, it calls you and the others keep going.', keys: [], done: ({ engine }) => who(engine, 'question') >= 0 },
+  { say: 'Frontend needs you. It has a question.', keys: [['m', 'type an answer'], ['Enter', 'send it']], focus: 'question', done: ({ engine }) => who(engine, 'question') < 0 && engine.agent('frontend').turns > 0 },
   { say: 'Answered, and it carries on where it stopped.', keys: [], done: ({ engine }) => who(engine, 'permission') >= 0 },
   { say: 'Shipper wants to run a command. Agents ask first when something could matter. Read it, then decide.', keys: [['y', 'allow exactly this'], ['n', 'refuse']], focus: 'permission', done: ({ engine }) => who(engine, 'permission') < 0 },
-  { say: 'You are in charge. The top right shows what it all costs, and the crew stops at your limit.', keys: [], done: ({ engine }) => engine.tasks.every((t) => t.status === 'done') },
-  { say: 'That is all of it! s stops an agent, + raises the limit, o opens its full session, ? lists every key.', keys: [['Enter', 'build your own idea']], last: true },
+  { say: 'You are in charge. The top right shows what it used, and the crew stops at your limit.', keys: [], done: ({ engine }) => engine.tasks.every((t) => t.status === 'done') },
+  { say: 'That is all of it! x switches an agent between Claude and Codex, v shows and undoes what it changed, ? lists every key.', keys: [['Enter', 'build your own idea']], last: true },
 ];
 
 export class Coach {
@@ -122,7 +132,8 @@ export async function runTour(app, { pace = 1 } = {}) {
   const spec = buildSpec('meal booking for a hostel');
   try {
     await writeCrew(dir, crewFiles(spec, planCrew(spec, []), []));
-    const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, pace) }).load();
+    const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, pace), look: practiceLook, history: false, harness: 'claude' }).load();
+    for (const a of engine.agents) Object.assign(a, ['backend', 'shipper'].includes(a.id) ? { harness: 'codex', usedModel: 'gpt-6.2-sol' } : { usedModel: 'claude-sonnet-5-6' });
     const room = new Room(engine, { name: 'practice crew, nothing here costs money', coach: new Coach(engine) });
     const result = await app.open(room);
     await engine.close();
@@ -155,6 +166,6 @@ export class Welcome {
     ['Finds skills that fit your idea.', 'Tests them against plain Claude.', 'Puts the winners in a crew you control from here.'].forEach((line, i) => middle(y + 2 + i, line, { fg: C.grey }));
     if (H >= 22) ['lead', 'frontend', 'tester'].forEach((id, i) => drawPlayer(canvas, Math.floor(W / 2) + (i - 1) * 12 - SPRITE.width / 2, y + 6, id, i === 1 ? 'wave' : 'idle', t + i));
     middle(Math.min(H - 3, y + 12), 'New here? The tour takes about a minute and is free.', { fg: C.amber });
-    drawKeys(canvas, H - 1, [['Enter', 'show me around'], ['Esc', 'skip']], Math.max(1, Math.floor(W / 2) - 16));
+    drawKeys(canvas, H - 1, [['Enter', 'show me around'], ['Esc', 'skip']], Math.max(1, Math.floor(W / 2) - 16), this.app);
   }
 }

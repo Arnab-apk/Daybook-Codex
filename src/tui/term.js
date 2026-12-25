@@ -3,8 +3,9 @@
 import { Canvas } from './canvas.js';
 import { colourDepth, encoder } from './colour.js';
 
-const ON = '\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[2J';
-const OFF = '\x1b[0m\x1b[?2004l\x1b[?25h\x1b[?1049l';
+// The other screen, no cursor, marked pastes, mouse clicks, and the old window title put aside.
+const ON = '\x1b[22;2t\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1000h\x1b[?1006h\x1b[2J';
+const OFF = '\x1b[0m\x1b[?1006l\x1b[?1000l\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[23;2t';
 
 const NAMES = {
   '\r': 'enter', '\n': 'enter', '\t': 'tab', '\x7f': 'backspace', '\b': 'backspace', '\x1b': 'esc',
@@ -28,7 +29,12 @@ export function readKeys(input) {
     }
     const seq = rest.match(/^\x1b(?:\[[0-?]*[ -/]*[@-~]|O[A-Z]|\x7f)/)?.[0];
     if (seq) {
-      if (NAMES[seq]) keys.push({ name: NAMES[seq] });
+      const mouse = seq.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])$/);
+      if (mouse) {
+        const [button, x, y] = mouse.slice(1, 4).map(Number);
+        const name = button === 64 ? 'wheel-up' : button === 65 ? 'wheel-down' : button === 0 && mouse[4] === 'M' ? 'click' : null;
+        if (name) keys.push({ name, x: x - 1, y: y - 1 });
+      } else if (NAMES[seq]) keys.push({ name: NAMES[seq] });
       rest = rest.slice(seq.length);
       continue;
     }
@@ -67,6 +73,7 @@ export class Terminal {
     if (this.active) return;
     this.active = true;
     this.before = [];
+    this.called = null;
     this.output.write(ON);
     this.input.setRawMode?.(true);
     this.input.setEncoding('utf8');
@@ -87,6 +94,17 @@ export class Terminal {
     this.output.write(OFF);
   }
 
+  /** Shown in the tab or window bar. */
+  title(text) {
+    if (!this.active || text === this.called) return;
+    this.called = text;
+    this.output.write(`\x1b]2;${text.replace(/[^\x20-\x7E]/g, '')}\x07`);
+  }
+
+  bell() {
+    if (this.active) this.output.write('\x07');
+  }
+
   /** Hands the whole terminal to another program, then takes it back. */
   async lend(job) {
     this.leave();
@@ -95,6 +113,7 @@ export class Terminal {
     } finally {
       this.enter();
       this.resized();
+      this.returned = performance.now();
     }
   }
 

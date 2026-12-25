@@ -23,6 +23,7 @@ export class Home {
     if (key.name === 'esc') return this.close(null);
     if (key.name === 'tab') return this.input.set(this.suggestion ?? IDEAS[0]);
     if (key.name === '?' && !this.input.value) return this.close({ tour: true });
+    if (key.name === 'ctrl-o') return this.close({ accounts: true });
     if (key.name !== 'enter') return this.input.key(key);
     if (this.input.value.trim().length < 3) this.problem = 'Tell me in a few words what you want to build.';
     else this.close({ idea: this.input.value.trim() });
@@ -66,6 +67,6 @@ export class Home {
         drawPlayer(canvas, at, ground - SPRITE.height, id, pose, t + i * 0.3);
       });
     }
-    drawKeys(canvas, H - 1, [['Enter', 'go'], ['Tab', 'use this example'], !this.input.value && ['?', 'take the tour'], ['Esc', 'quit']]);
+    drawKeys(canvas, H - 1, [['Enter', 'go'], ['Tab', 'use this example'], !this.input.value && ['?', 'take the tour'], ['Ctrl+O', 'accounts'], ['Esc', 'quit']], 1, this.app);
   }
 }

@@ -12,6 +12,8 @@ import { buildSpec } from '../spec.js';
 import { planHeats, runHeats } from '../tryout/heats.js';
 import { loadTasks } from '../tryout/tasks.js';
 import { isTrusted, trust } from '../crew/record.js';
+import { installed } from '../harness/index.js';
+import { Accounts } from './accounts.js';
 import { App } from './app.js';
 import { Home } from './home.js';
 import { Race } from './race.js';
@@ -30,7 +32,7 @@ async function suggestFolder(dir, name) {
   return empty ? path.resolve(dir) : path.resolve(dir, name);
 }
 
-/** From an idea to a folder with a crew in it, or null when the user backs out. */
+/** From an idea to { folder, harness }, or null when the user backs out. */
 async function createCrew(app, options, idea) {
   const pool = await loadCatalog();
   for (const repo of options.source) pool.push(...(await loadSource(repo)).skills);
@@ -57,6 +59,8 @@ async function createCrew(app, options, idea) {
       new Signing({
         crew: planCrew(spec, picks),
         picks,
+        runners: installed(),
+        harness: options.harness ?? undefined,
         folder: await suggestFolder(options.dir, spec.name),
         write: async (folder, force) => {
           await mkdir(folder, { recursive: true });
@@ -64,7 +68,7 @@ async function createCrew(app, options, idea) {
         },
       }),
     );
-    if (signed) return signed.folder;
+    if (signed) return signed;
   }
 }
 
@@ -75,16 +79,30 @@ async function openRoom(app, dir, options) {
     await trust(dir);
   }
   const card = existsSync(path.join(dir, CARD_FILE)) ? await openCard(dir).catch(() => null) : null;
-  const engine = await new Engine(dir, { budget: options.budget, model: options.crewModel, permission: options.permission }).load();
+  const engine = await new Engine(dir, { budget: options.budget, harness: options.harness, model: options.crewModel, permission: options.permission }).load();
   await app.open(new Room(engine, { name: card?.spec.idea ?? path.basename(dir) }));
   await engine.close();
   return engine;
 }
 
+/** What it cost, in what each harness counts in. */
+const total = (engine) => {
+  const spent = engine.inUse.filter((m) => m.spent).map((m) => `${m.show(m.spent)}${m.unit}`);
+  return spent.length ? `Used ${spent.join(' and ')} in total. ` : '';
+};
+
 /** options: the parsed flags. first: 'home', 'tour' or an idea to start with. */
-export async function startApp(options, { tour = false, idea = '', term = new Terminal() } = {}) {
-  const app = new App(term, { calm: options.calm });
-  const seen = path.join(cacheDir(), 'welcomed');
+export async function startApp(options, { tour = false, accounts = false, idea = '', term = new Terminal() } = {}) {
+  const app = new App(term, { calm: options.calm, mute: options.mute });
+  // Little files that remember what you have seen before.
+  const once = async (name, show) => {
+    const mark = path.join(cacheDir(), name);
+    if (existsSync(mark)) return;
+    await show();
+    await mkdir(path.dirname(mark), { recursive: true });
+    await writeFile(mark, '');
+  };
+  const connect = () => once('connected', () => app.open(new Accounts({ first: true })));
   const crash = (error) => {
     term.leave();
     console.error(error);
@@ -100,17 +118,18 @@ export async function startApp(options, { tour = false, idea = '', term = new Te
   process.on('SIGHUP', ended);
   term.enter();
   try {
+    if (accounts) return void (await app.open(new Accounts()));
     const here = path.resolve(options.dir);
     if (!tour && !idea && Engine.hasCrew(here)) {
+      await connect();
       const engine = await openRoom(app, here, options);
-      return engine ? `Spent $${engine.spent.toFixed(2)} in total. Come back any time with: npx crewdraft` : 'Nothing was started.';
+      return engine ? `${total(engine)}Come back any time with: crewdraft` : 'Nothing was started.';
     }
-    const isNew = !existsSync(seen);
-    if (tour || (isNew && (await app.open(new Welcome())))) await runTour(app);
-    if (isNew) {
-      await mkdir(path.dirname(seen), { recursive: true });
-      await writeFile(seen, '');
-    }
+    if (tour) await runTour(app);
+    await once('welcomed', async () => {
+      if (!tour && (await app.open(new Welcome()))) await runTour(app);
+    });
+    await connect();
     for (;;) {
       if (!idea) {
         const answer = await app.open(new Home());
@@ -119,13 +138,18 @@ export async function startApp(options, { tour = false, idea = '', term = new Te
           await runTour(app);
           continue;
         }
+        if (answer.accounts) {
+          await app.open(new Accounts());
+          continue;
+        }
         idea = answer.idea;
       }
-      const folder = await createCrew(app, options, idea);
+      const signed = await createCrew(app, options, idea);
       idea = '';
-      if (!folder) continue;
-      const engine = await openRoom(app, folder, options);
-      return `Your crew is in ${folder}\n${engine ? `Spent $${engine.spent.toFixed(2)} in total. ` : ''}Come back with: cd ${JSON.stringify(folder)} && npx crewdraft`;
+      if (!signed) continue;
+      const { folder, harness } = signed;
+      const engine = await openRoom(app, folder, { ...options, harness });
+      return `Your crew is in ${folder}\n${engine ? total(engine) : ''}Come back with: cd ${JSON.stringify(folder)} && crewdraft`;
     }
   } finally {
     app.stop();

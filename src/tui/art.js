@@ -141,8 +141,12 @@ export class Confetti {
     this.bits = this.bits.filter((b) => b.life > 0);
   }
 
+  /** Falls behind the words, never over them. */
   draw(canvas) {
-    for (const b of this.bits) if (b.y >= 0) canvas.set(Math.round(b.x), Math.round(b.y), b.bit, b.life < 0.4 ? mix(C.dusk, b.colour, b.life / 0.4) : b.colour);
+    for (const b of this.bits) {
+      const [x, y] = [Math.round(b.x), Math.round(b.y)];
+      if (canvas.free(x, y)) canvas.set(x, y, b.bit, b.life < 0.4 ? mix(C.dusk, b.colour, b.life / 0.4) : b.colour);
+    }
   }
 }
 

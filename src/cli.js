@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD_FILE, checkInstalled, openCard } from './card.js';
 import { Engine } from './crew/engine.js';
-import { PERMISSIONS } from './crew/run.js';
+import { HARNESSES, isHarness, PERMISSIONS } from './harness/index.js';
 import { buildPicks, draftCrew, loadCrew } from './flow.js';
 import { isRepo } from './skills.js';
 import { loadCatalog, loadSource, scout } from './scout.js';
@@ -13,7 +13,7 @@ import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
@@ -25,6 +25,7 @@ ${bold('Usage')}
 ${bold('Commands')}
   tour              Take the one-minute tour. Free
   open              Open the control room of the crew in this folder
+  accounts          Connect Claude Code and Codex, and see what is left
   scout "idea"      Only find skills that fit. Free, changes nothing
   tryout "idea"     Find skills and test them. Changes nothing
   use <card>        Set up a crew from a card: a file, a link or owner/repo
@@ -45,13 +46,17 @@ ${bold('Tryouts')} (these use Claude Code, so they use your plan or credits)
   --parallel <n>       Runs at the same time, 1 to 8. Default 3
 
 ${bold('Crew')}
-  --crew-model <m>     Model for the crew. Default: your Claude Code default
-  --permission <mode>  auto (Claude Code reviews each action), acceptEdits or
-                       manual. Default auto
+  --agent <name>       claude or codex. Who runs the crew. You can also choose
+                       in the app, for each agent
+  --crew-model <m>     Model for the crew. Default: the one it picks itself
+  --permission <mode>  auto (risky steps are reviewed first), acceptEdits (you
+                       are asked about them) or manual (you are asked about
+                       every change). Default auto
 
 ${bold('Other')}
   --plain              Simple text instead of the full-screen app
   --calm               No animations. CREWDRAFT_CALM=1 does the same
+  --mute               No sound when an agent needs you
   --dir <folder>       Where to set up the crew. Default: here
   --force              Replace files that are already there
   -y, --yes            Accept the suggestions, ask nothing
@@ -71,10 +76,12 @@ const OPTIONS = {
   budget: { type: 'string', default: '5' },
   model: { type: 'string', default: 'sonnet' },
   parallel: { type: 'string', default: '3' },
+  agent: { type: 'string' },
   'crew-model': { type: 'string' },
   permission: { type: 'string', default: 'auto' },
   plain: { type: 'boolean', default: false },
   calm: { type: 'boolean', default: false },
+  mute: { type: 'boolean', default: false },
   dir: { type: 'string', default: '.' },
   force: { type: 'boolean', default: false },
   yes: { type: 'boolean', short: 'y', default: false },
@@ -319,6 +326,7 @@ async function checkCommand(flags) {
 
 async function appCommand(command, idea, flags) {
   if (!PERMISSIONS.includes(flags.permission)) throw new UsageError(`--permission must be one of: ${PERMISSIONS.join(', ')}`);
+  if (flags.agent && !isHarness(flags.agent)) throw new UsageError(`--agent must be one of: ${Object.keys(HARNESSES).join(', ')}`);
   if (flags['crew-model'] && !/^[\w.@:/-]{1,80}$/.test(flags['crew-model'])) throw new UsageError('--crew-model does not look like a model name.');
   const { rounds, budget, parallel, model } = tryoutOptions(flags);
   tryoutPlan([], await loadTasks(), flags);
@@ -329,10 +337,10 @@ async function appCommand(command, idea, flags) {
   const options = {
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, budget, parallel, model,
-    crewModel: flags['crew-model'], permission: flags.permission,
+    harness: flags.agent ?? null, crewModel: flags['crew-model'] ?? null, permission: flags.permission, mute: flags.mute,
     calm: flags.calm || Boolean(process.env.CREWDRAFT_CALM) || Boolean(process.env.NO_COLOR),
   };
-  const last = await startApp(options, { tour: command === 'tour', idea });
+  const last = await startApp(options, { tour: command === 'tour', accounts: command === 'accounts', idea });
   if (last) say(last);
 }
 
@@ -351,7 +359,7 @@ export async function main(argv) {
   const isIdea = first && !COMMANDS.includes(first);
   // The app needs a real terminal. Pipes, scripts and --yes get plain text.
   const full = isInteractive() && process.env.TERM !== 'dumb' && !flags.plain && !flags.yes && !flags.json;
-  if (first === 'tour' || first === 'open' || !first || (isIdea && full && flags.tryouts && positionals.join(' ').trim().includes(' '))) {
+  if (first === 'tour' || first === 'open' || first === 'accounts' || !first || (isIdea && full && flags.tryouts && positionals.join(' ').trim().includes(' '))) {
     if (!full) {
       if (first) throw new UsageError(`"crewdraft ${first}" needs a normal terminal window.`);
       return say(HELP);

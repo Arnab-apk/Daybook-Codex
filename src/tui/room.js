@@ -1,32 +1,39 @@
-// The control room: the whole crew at a glance, and one key for each thing you
-// can do about it.
-import { startSession } from '../crew/session.js';
+// The control room: the whole crew at a glance on the left, one agent in full
+// on the right, and the next step always spelled out at the bottom.
 import { LEAD } from '../crew/engine.js';
+import { openSession } from '../crew/session.js';
+import { HARNESSES, modelName } from '../harness/index.js';
+import { Accounts } from './accounts.js';
 import { drawKeys, HASTY } from './app.js';
-import { drawBar, drawCrowd, drawGround, drawPlayer, ease, spin, SPRITE } from './art.js';
+import { spin } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
-import { C, kitFor, mix } from './colour.js';
+import { Changes } from './changes.js';
+import { C, kitFor } from './colour.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
+import { Runner } from './runner.js';
+import { drawLeft } from './usage.js';
 
+const WIDE = 84;
 const MARK = {
-  todo: ['○', C.grey],
+  todo: ['○', C.mist],
   doing: ['●', C.amber],
   done: ['✓', C.pitch],
-  stuck: ['!', C.coral],
+  stuck: ['?', C.coral],
 };
 const FEED = {
   text: ['', C.chalk],
-  tool: ['›', C.grey],
-  task: ['#', C.amber],
-  you: ['»', C.sky],
+  tool: ['', C.grey],
+  task: ['', C.amber],
+  you: ['›', C.sky],
   done: ['✓', C.pitch],
   ask: ['?', C.amber],
   refused: ['×', C.flame],
   failed: ['×', C.coral],
 };
+/** The line every answer ends with. The outcome says the same. */
+const ENDING = /^\W*(DONE|NEEDS YOU)\W*:/i;
 const SHORT = { Frontend: 'Front', Backend: 'Back', Tester: 'Test', Shipper: 'Ship' };
-const money = (n) => `$${n.toFixed(2)}`;
 const clock = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
@@ -34,29 +41,36 @@ const clock = (ms) => {
 
 /** What the user can answer, for each reason an agent can be waiting. */
 const ANSWERS = {
-  permission: { title: 'wants your OK', keys: [['y', 'allow this'], ['n', 'refuse'], ['o', 'open session']] },
-  question: { title: 'has a question', keys: [['m', 'answer'], ['n', 'drop task']] },
-  quiet: { title: 'stopped without saying it is done', keys: [['y', 'accept as done'], ['m', 'reply'], ['n', 'drop task']] },
-  budget: { title: 'used up its limit for one turn', keys: [['y', 'carry on'], ['n', 'drop task']] },
-  failed: { title: 'ran into a problem', keys: [['y', 'try again'], ['m', 'say something'], ['n', 'drop task']] },
-  stopped: { title: 'was stopped', keys: [['y', 'carry on'], ['m', 'say something'], ['n', 'drop task']] },
+  permission: { title: 'wants your OK', keys: [['y', 'allow this'], ['n', 'refuse'], ['o', 'open its session']] },
+  question: { title: 'has a question', keys: [['m', 'answer'], ['n', 'drop the task']] },
+  quiet: { title: 'stopped without saying it is done', keys: [['y', 'accept as done'], ['m', 'reply'], ['v', 'see changes'], ['n', 'drop the task']] },
+  budget: { title: 'used up its limit for one turn', keys: [['y', 'carry on'], ['n', 'drop the task']] },
+  failed: { title: 'ran into a problem', keys: [['y', 'try again'], ['x', 'use the other one'], ['m', 'say something'], ['n', 'drop the task']] },
+  stopped: { title: 'was stopped', keys: [['y', 'carry on'], ['m', 'say something'], ['n', 'drop the task']] },
+  limit: { title: 'is out of usage', keys: [['x', 'switch and carry on'], ['y', 'try again'], ['n', 'drop the task']] },
+  signin: { title: 'needs you to sign in', keys: [['c', 'connect'], ['x', 'use the other one'], ['n', 'drop the task']] },
 };
 
 export class Room {
   constructor(engine, { name = '', coach = null } = {}) {
-    Object.assign(this, { engine, name, coach, agentAt: 0, taskAt: 0, scroll: 0, input: null, quitting: false, shown: engine.spent, cheers: new Map(), done: new Set(), readable: true });
+    Object.assign(this, { engine, name, coach, agentAt: 0, taskAt: 0, scroll: 0, input: null, quitting: false, cheers: new Map(), done: new Set(), waiting: new Set(), readable: true });
   }
 
   opened() {
     for (const t of this.engine.tasks) if (t.status === 'done') this.done.add(t.id);
+    for (const a of this.engine.agents) if (a.ask) this.waiting.add(a.id);
     const waiting = this.engine.agents.findIndex((a) => a.ask);
     this.agentAt = waiting >= 0 ? waiting : 0;
     this.onChange = () => {
       this.celebrate();
+      this.callOut();
+      this.invite();
       this.app.redraw();
     };
     this.engine.on('change', this.onChange);
     this.watch = setInterval(() => this.engine.refresh(), 1000);
+    this.engine.survey();
+    this.callOut();
   }
 
   closed() {
@@ -72,8 +86,13 @@ export class Room {
     return this.engine.tasks[Math.min(this.taskAt, this.engine.tasks.length - 1)];
   }
 
+  /** Changes can be shown when there is a history to read them from. */
+  get changed() {
+    return this.engine.changes?.length > 0;
+  }
+
   moving() {
-    return Boolean(this.coach) || this.engine.agents.some((a) => a.status !== 'idle') || this.cheers.size > 0 || Math.abs(this.shown - this.engine.spent) > 0.002 || Boolean(this.input);
+    return Boolean(this.coach) || this.engine.working.length > 0 || this.cheers.size > 0 || Boolean(this.input);
   }
 
   ticking() {
@@ -90,6 +109,25 @@ export class Room {
     }
   }
 
+  /** A sound and the window title, for when you are looking somewhere else. */
+  callOut() {
+    const { engine, app } = this;
+    const asking = engine.agents.filter((a) => a.ask);
+    if (!this.coach && asking.some((a) => !this.waiting.has(a.id))) app.alert?.();
+    this.waiting = new Set(asking.map((a) => a.id));
+    const what = asking.length ? `${asking.map((a) => a.title).join(', ')} ${asking.length === 1 ? 'needs' : 'need'} you` : engine.working.length ? `${engine.working.length} working` : 'ready';
+    app.term?.title?.(`CrewDraft: ${what}`);
+  }
+
+  /** Asks once to connect an account that this crew needs. */
+  invite() {
+    if (this.invited || this.coach || this.input || this.app.view !== this) return;
+    const missing = this.engine.agents.map((a) => a.harness).find((id) => this.engine.limits[id]?.signedIn === false && !this.engine.limits[id].looking);
+    if (!missing) return;
+    this.invited = true;
+    this.connect(missing);
+  }
+
   // ---- keys
 
   key(key) {
@@ -98,7 +136,7 @@ export class Room {
     if (key.name !== 'q') this.quitting = false;
     const { engine, agent } = this;
     const pick = Number(key.name);
-    if (pick >= 1 && pick <= engine.agents.length) return this.select(pick - 1);
+    if (key.name !== ' ' && pick >= 1 && pick <= engine.agents.length) return this.select(pick - 1);
     switch (key.name) {
       case 'left': case 'back-tab': return this.select((this.agentAt + engine.agents.length - 1) % engine.agents.length);
       case 'right': case 'tab': return this.select((this.agentAt + 1) % engine.agents.length);
@@ -112,7 +150,9 @@ export class Room {
         break;
       }
       case 'page-up': this.scroll += 8; break;
+      case 'wheel-up': this.scroll += 3; break;
       case 'page-down': this.scroll = Math.max(0, this.scroll - 8); break;
+      case 'wheel-down': this.scroll = Math.max(0, this.scroll - 3); break;
       case 'enter': {
         if (!this.task) return this.ask('plan');
         const owner = engine.agents.findIndex((a) => a.id === this.task.owner);
@@ -122,7 +162,7 @@ export class Room {
       }
       case 'a': engine.toggleAuto(); break;
       case 'p': this.ask('plan'); break;
-      case 'm': agent.status === 'working' ? engine.say(`${agent.title} is busy. Press s to stop it first.`) : this.ask('message'); break;
+      case 'm': this.ask('message'); break;
       case 'y':
         if (!agent.ask) engine.say(`${agent.title} is not waiting for anything.`);
         else if (Date.now() - (agent.askedAt ?? 0) < HASTY) engine.say('That just came in. Read it, then press y again.');
@@ -133,8 +173,11 @@ export class Room {
       case 's': agent.status === 'working' ? engine.stop(agent.id) : engine.say(`${agent.title} is not working.`); break;
       case 'S': engine.stopAll(); break;
       case 'o': this.openSession(); break;
-      case '+': case '=': engine.changeBudget(1); break;
-      case '-': engine.changeBudget(-1); break;
+      case 'x': this.chooseRunner(); break;
+      case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
+      case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
+      case '+': case '=': engine.changeBudget(1, agent); break;
+      case '-': engine.changeBudget(-1, agent); break;
       case '?': case 'h': this.app.open(new Help()); break;
       case 'q': this.quit(); break;
       default:
@@ -149,7 +192,8 @@ export class Room {
   }
 
   ask(mode) {
-    const words = { plan: 'What must the first version do? Leave empty to let the lead decide', message: `Say something to ${this.agent.title}` };
+    const busy = this.agent.status === 'working';
+    const words = { plan: 'What must the first version do? Leave empty to let the lead decide', message: busy ? `${this.agent.title} reads it after this step` : `Say something to ${this.agent.title}` };
     this.input = Object.assign(new Input({ placeholder: words[mode] }), { mode, agent: this.agent.id });
   }
 
@@ -169,12 +213,28 @@ export class Room {
 
   async openSession() {
     const { agent, engine } = this;
-    if (this.coach) return engine.say('In a real crew this opens the full Claude Code session.');
+    const { title } = HARNESSES[agent.harness];
+    if (this.coach) return engine.say(`In a real crew this opens the full ${title} session.`);
     if (agent.status === 'working') return engine.say(`${agent.title} is busy. Press s to stop it first.`);
     if (!agent.session) return engine.say(`${agent.title} has no session yet.`);
-    const error = await this.app.term.lend(() => startSession(engine.dir, agent));
+    const error = await this.app.term.lend(() => openSession(engine.dir, agent));
     engine.say(error ?? `Back from ${agent.title}'s session.`);
     engine.refresh();
+  }
+
+  async chooseRunner() {
+    const { agent, engine } = this;
+    if (agent.status === 'working') return engine.say(`${agent.title} is busy. Press s to stop it first.`);
+    const choice = await this.app.open(new Runner(engine, agent));
+    if (!choice) return;
+    if (choice.connect) return this.connect(choice.connect);
+    const who = choice.everyone ? engine.agents.filter((a) => a.status !== 'working') : [agent];
+    for (const a of who) engine.assign(a.id, choice);
+    engine.say(`${choice.everyone ? 'Everyone who is free' : agent.title} now runs on ${HARNESSES[choice.harness].title}${choice.model ? ` with ${modelName(choice.model)}` : ''}.`);
+  }
+
+  connect(harness) {
+    this.app.open(new Accounts({ at: Object.keys(HARNESSES).indexOf(harness), look: this.engine.look, onChange: (id) => this.engine.signedIn(id) }));
   }
 
   interrupt() {
@@ -195,204 +255,259 @@ export class Room {
 
   draw(canvas, frame) {
     const { width: W, height: H } = canvas;
-    this.shown = ease(this.shown, this.engine.spent, frame.dt);
     this.header(canvas, W);
-    const coachRows = this.coach ? this.coach.draw(canvas, 1, frame, this) : 0;
-    let y = 1 + coachRows;
-    const stadium = H - coachRows >= 24;
-    y = stadium ? this.stadium(canvas, y, W, H - coachRows >= 30 ? 2 : 1, frame) : this.names(canvas, y, W, frame);
-
+    let y = 1 + (this.coach ? this.coach.draw(canvas, 1, frame, this) : 0);
     const bottom = H - 2;
-    const rows = bottom - y;
-    if (W >= 76) {
-      const left = Math.max(32, Math.min(56, Math.floor(W * 0.38)));
-      this.tasks(canvas, 0, y, left, rows);
-      this.feed(canvas, left, y, W - left, rows, frame);
+    if (W >= WIDE) {
+      const side = Math.max(32, Math.min(42, Math.floor(W * 0.34)));
+      y++;
+      for (let row = y; row < bottom - 1; row++) canvas.set(side, row, '│', C.night);
+      this.sidebar(canvas, y, side, bottom - 1 - y, frame);
+      this.pane(canvas, side + 2, y, W - side - 3, bottom - 1 - y, frame);
     } else {
-      const top = this.agent.ask ? Math.min(5, Math.floor(rows / 3)) : Math.floor(rows / 2);
-      this.tasks(canvas, 0, y, W, top);
-      this.feed(canvas, 0, y + top, W, rows - top, frame);
+      y = this.names(canvas, y, W, frame);
+      const rows = bottom - y;
+      if (rows > 12) {
+        drawLeft(canvas, 1, y, HARNESSES[this.agent.harness].maker, this.engine.limits[this.agent.harness], W - 1);
+        y++;
+      }
+      const { tasks } = this.engine;
+      const list = this.agent.ask ? Math.min(3, Math.floor(rows / 4)) : Math.min(Math.max(1, tasks.length), Math.floor(rows / 3));
+      this.tasks(canvas, 0, y, W, list + 1);
+      this.pane(canvas, 1, y + list + 2, W - 2, bottom - y - list - 2, frame);
     }
     this.footer(canvas, H - 2, W, frame);
   }
 
   header(canvas, W) {
     const { engine } = this;
-    canvas.fill(0, 0, W, 1, C.night);
-    let x = canvas.text(1, 0, 'CREWDRAFT', { fg: C.amber, bg: C.night, bold: true });
-    const part = engine.spent / engine.budget;
-    const right = `${money(this.shown)} of ${money(engine.budget)}`;
-    const barX = W - right.length - 13;
-    canvas.text(W - right.length - 1, 0, right, { fg: part > 0.85 ? C.coral : C.chalk, bg: C.night });
-    drawBar(canvas, barX, 0, 11, this.shown / engine.budget, part > 0.85 ? C.coral : [C.pitch, C.amber], mix(C.night, C.dusk, 0.6));
-    const auto = engine.auto ? ' AUTO ' : ' manual ';
-    canvas.text(barX - auto.length - 1, 0, auto, engine.auto ? { fg: 0x14161c, bg: C.pitch, bold: true } : { fg: C.grey, bg: C.night });
-    x = canvas.text(x + 2, 0, this.name, { fg: C.grey, bg: C.night }, barX - auto.length - x - 4);
+    canvas.text(1, 0, 'crewdraft', { fg: C.amber, bold: true });
+    // What was spent, in what each harness counts in.
+    let right = W - 1;
+    for (const m of [...engine.inUse].reverse()) {
+      const text = `${m.show(m.spent)} of ${m.show(m.limit)}${m.unit}`;
+      right -= textWidth(text);
+      canvas.text(right, 0, text, { fg: m.spent / m.limit > 0.85 ? C.coral : C.grey });
+      right -= 3;
+    }
+    if (engine.auto) {
+      right -= 4;
+      canvas.text(right, 0, ' auto ', { fg: 0x14161c, bg: C.pitch, bold: true });
+      right -= 2;
+    }
+    canvas.text(12, 0, this.name, { fg: C.mist }, right - 12);
   }
 
-  look(agent, now) {
+  /** How one agent is doing, in a mark and a word. */
+  look(agent, now, t) {
     const cheer = this.cheers.get(agent.id);
     if (cheer && now > cheer.until) this.cheers.delete(agent.id);
-    if (agent.status === 'working') return { pose: 'run', word: clock(Date.now() - agent.startedAt), fg: C.amber };
-    if (agent.ask) return { pose: 'wave', word: 'needs you', fg: C.coral };
-    if (cheer && now <= cheer.until) return { pose: 'cheer', word: 'done!', fg: C.pitch };
-    return { pose: 'idle', word: agent.turns ? money(agent.cost) : 'ready', fg: C.grey };
+    if (agent.status === 'working') return { mark: spin(t), word: clock(Date.now() - agent.startedAt), fg: C.amber };
+    if (agent.ask) return { mark: '?', word: 'needs you', fg: C.coral };
+    if (cheer && now <= cheer.until) return { mark: '✓', word: 'done!', fg: C.pitch };
+    if (agent.turns) return { mark: '●', word: 'ready', fg: C.mist };
+    return { mark: '○', word: 'ready', fg: C.mist };
   }
 
-  stadium(canvas, y, W, crowd, { t }) {
-    const { agents } = this.engine;
+  sidebar(canvas, y, w, h, { t }) {
+    const { engine } = this;
+    const { agents } = engine;
+    const used = [...new Set(agents.map((a) => a.harness))].sort();
+    const usage = used.length + 2;
     const now = performance.now();
-    drawCrowd(canvas, 0, y, W, crowd, t, this.cheers.size ? 1 : 0);
-    const top = y + crowd;
-    const slot = Math.floor(W / agents.length);
+    // A second line per agent, for who runs it, when there is room for it all.
+    const spare = h - (agents.length + 2) - usage - Math.min(engine.tasks.length || 2, 12) - 1;
+    const double = spare >= agents.length;
+    canvas.text(2, y, 'AGENTS', { fg: C.mist, bold: true });
+    let row = y + 1;
     agents.forEach((agent, i) => {
-      const mid = i * slot + Math.floor(slot / 2);
-      const x = mid - SPRITE.width / 2;
-      const look = this.look(agent, now);
+      const look = this.look(agent, now, t);
       const chosen = i === this.agentAt;
+      const tall = double ? 2 : 1;
+      if (chosen) canvas.fill(1, row, w - 1, tall, C.night);
+      const bg = chosen ? C.night : undefined;
+      if (chosen) for (let k = 0; k < tall; k++) canvas.text(0, row + k, '▌', { fg: kitFor(agent.id).shirt });
+      canvas.text(2, row, look.mark, { fg: look.fg, bg, bold: true });
+      const word = agent.queue?.length ? `${agent.queue.length} unread` : look.word;
+      const at = w - textWidth(word) - 1;
+      canvas.text(4, row, agent.title, { fg: chosen ? C.chalk : kitFor(agent.id).shirt, bg, bold: chosen }, at - 5);
+      canvas.text(at, row, word, { fg: look.fg, bg });
+      if (double) canvas.text(4, row + 1, this.runner(agent), { fg: C.mist, bg }, w - 6);
       const cheer = this.cheers.get(agent.id);
       if (cheer?.fresh) {
         cheer.fresh = false;
-        this.app.party(mid, top + 1);
+        this.app.party(Math.floor(w / 2), row, 26);
       }
-      drawPlayer(canvas, x, top, agent.id, look.pose, t + i * 0.37);
-      if (look.pose === 'wave') canvas.text(x + SPRITE.width + 1, top, ' ? ', { fg: 0x14161c, bg: Math.floor(t * 3) % 2 ? C.amber : C.coral, bold: true });
-      drawGround(canvas, i * slot, top + 4, i === agents.length - 1 ? W - i * slot : slot, look.pose === 'run' ? t * 14 + i * 3 : i * slot);
-      const label = clip(`${i + 1} ${agent.title}`, slot - 2);
-      canvas.text(mid - Math.floor(textWidth(label) / 2), top + 5, label, { fg: kitFor(agent.id).shirt, bold: chosen, underline: chosen });
-      canvas.text(mid - Math.floor(textWidth(look.word) / 2), top + 6, look.word, { fg: look.fg });
+      this.app?.area?.(0, row, w, tall, () => this.select(i));
+      row += tall;
     });
-    return top + 7;
+    const end = y + h;
+    this.tasks(canvas, 0, row + 1, w, end - usage - row - 1);
+    canvas.text(2, end - usage + 1, 'USAGE LEFT', { fg: C.mist, bold: true });
+    used.forEach((id, i) => drawLeft(canvas, 2, end - used.length + i, HARNESSES[id].maker, engine.limits[id], w - 1));
+  }
+
+  /** `Codex, GPT-6.2 Sol` */
+  runner(agent) {
+    const model = modelName(agent.usedModel ?? agent.model);
+    return `${HARNESSES[agent.harness].maker}${model ? `, ${model}` : ''}`;
   }
 
   /** The small-window version: one line, same information. */
   names(canvas, y, W, { t }) {
     let x = 1;
     this.engine.agents.forEach((agent, i) => {
-      const look = this.look(agent, performance.now());
-      const icon = look.pose === 'run' ? spin(t) : look.pose === 'wave' ? '?' : look.pose === 'cheer' ? '✓' : '·';
-      x = canvas.text(x, y, icon, { fg: look.fg, bold: true }) + 1;
-      x = canvas.text(x, y, W < 76 ? (SHORT[agent.title] ?? agent.title) : agent.title, { fg: kitFor(agent.id).shirt, underline: i === this.agentAt, bold: i === this.agentAt }) + 2;
+      const look = this.look(agent, performance.now(), t);
+      const from = x;
+      x = canvas.text(x, y, look.mark, { fg: look.fg, bold: true }) + 1;
+      x = canvas.text(x, y, SHORT[agent.title] ?? agent.title, { fg: kitFor(agent.id).shirt, underline: i === this.agentAt, bold: i === this.agentAt });
+      this.app?.area?.(from, y, x - from, 1, () => this.select(i));
+      x += 2;
     });
     return y + 1;
   }
 
   tasks(canvas, x, y, w, h) {
     const { tasks, problems } = this.engine;
+    if (h < 2) return;
     const done = tasks.filter((t) => t.status === 'done').length;
-    canvas.box(x, y, w, h, { fg: C.dusk, title: tasks.length ? `Tasks ${done}/${tasks.length}` : 'Tasks', titleStyle: { fg: C.chalk, bold: true } });
-    const room = h - 2;
+    canvas.text(x + 2, y, tasks.length ? `TASKS ${done}/${tasks.length}` : 'TASKS', { fg: C.mist, bold: true });
+    const room = h - 1;
     if (!tasks.length) {
-      const text = problems[0] ?? 'No tasks yet. Press p and the lead will plan them with you.';
-      wrap(text, w - 4).slice(0, room).forEach((line, i) => canvas.text(x + 2, y + 1 + i, line, { fg: problems.length ? C.coral : C.grey }));
-      return;
+      const text = problems[0] ?? 'None yet. Press p to plan.';
+      return wrap(text, w - 4).slice(0, room).forEach((line, i) => canvas.text(x + 2, y + 1 + i, line, { fg: problems.length ? C.coral : C.grey }));
     }
-    const note = problems.length ? 1 : 0;
-    const space = room - note;
+    const space = room - (problems.length ? 1 : 0);
     const at = Math.min(this.taskAt, tasks.length - 1);
     const from = Math.max(0, Math.min(at - Math.floor(space / 2), tasks.length - space));
     tasks.slice(from, from + space).forEach((task, i) => {
       const row = y + 1 + i;
       const chosen = from + i === at;
       const bg = chosen ? C.night : undefined;
-      if (chosen) canvas.fill(x + 1, row, w - 2, 1, C.night);
+      if (chosen) canvas.fill(x + 1, row, w - 1, 1, C.night);
       const [mark, fg] = MARK[task.status];
       canvas.text(x + 2, row, mark, { fg, bg, bold: true });
-      const owner = canvas.text(x + 4, row, task.id.padEnd(4), { fg: C.grey, bg });
       const blocked = task.status === 'todo' && task.after.some((id) => tasks.find((t) => t.id === id)?.status !== 'done');
-      canvas.text(owner, row, '▌', { fg: kitFor(task.owner).shirt, bg });
-      canvas.text(owner + 2, row, task.title, { fg: task.status === 'done' || blocked ? C.grey : C.chalk, bg }, w - (owner - x) - 4);
+      const next = canvas.text(x + 4, row, task.id, { fg: kitFor(task.owner).shirt, bg }) + 1;
+      canvas.text(next, row, task.title, { fg: task.status === 'done' || blocked ? C.mist : chosen ? C.chalk : C.grey, bg }, w - (next - x) - 1);
+      this.app?.area?.(x, row, w, 1, () => (this.taskAt = from + i));
     });
-    if (note) canvas.text(x + 2, y + h - 2, problems[0], { fg: C.coral }, w - 4);
+    if (from + space < tasks.length) canvas.text(x + w - 4, y, `+${tasks.length - from - space}`, { fg: C.mist });
+    if (problems.length) canvas.text(x + 2, y + h - 1, problems[0], { fg: C.coral }, w - 3);
   }
 
-  feed(canvas, x, y, w, h, { t }) {
-    const { agent } = this;
-    const kit = kitFor(agent.id);
-    const title = [agent.title, ...(agent.task ? [agent.task] : agent.skills.slice(0, 2))].join(' · ');
-    canvas.box(x, y, w, h, { fg: agent.ask ? C.amber : C.dusk, title, titleStyle: { fg: kit.shirt, bold: true } });
-    const inner = w - 4;
-    let bottom = y + h - 1;
-    this.readable = true;
-
-    if (agent.ask) bottom = this.question(canvas, x, y, w, bottom);
-    else if (agent.status === 'working' && h > 3) {
-      bottom--;
-      canvas.text(x + 2, bottom, `${spin(t)} ${agent.now || 'thinking'}`, { fg: C.amber }, inner);
+  /** One agent: who it is, what it did, and what it wants. */
+  pane(canvas, x, y, w, h, { t }) {
+    const { agent, engine } = this;
+    if (h < 2) return;
+    const task = engine.tasks.find((k) => k.id === agent.task);
+    const facts = agent.status === 'working' ? clock(Date.now() - agent.startedAt) : '';
+    const name = canvas.text(x, y, agent.title, { fg: kitFor(agent.id).shirt, bold: true });
+    canvas.text(name + 2, y, task ? `${task.id} ${task.title}` : agent.skills.join(', '), { fg: task ? C.chalk : C.mist }, w - (name - x) - 4 - facts.length);
+    if (facts) canvas.text(x + w - facts.length, y, facts, { fg: C.amber });
+    let top = y + 1;
+    if (h > 8) {
+      const spent = [agent.cost && engine.meters.usd.show(agent.cost), agent.tokens && `${engine.meters.tokens.show(agent.tokens)} tokens`].filter(Boolean).join(', ');
+      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${spent ? `, ${spent} so far` : ''}`, { fg: C.mist }, w);
+      top += 2;
     }
+    let bottom = y + h;
+    this.readable = true;
+    if (agent.ask) bottom = this.question(canvas, x, top, w, bottom) - 1;
+    else if (agent.status === 'working' && h > 3) {
+      bottom -= 1;
+      canvas.text(x, bottom, `${spin(t)} ${agent.now || 'thinking'}`, { fg: C.amber }, w);
+      bottom -= 1;
+    }
+    const room = bottom - top;
+    if (room > 0) this.feed(canvas, x, top, w, room);
+  }
 
-    const room = bottom - y - 1;
-    if (room <= 0) return;
+  feed(canvas, x, y, w, room) {
+    const { agent } = this;
     if (!agent.feed.length) {
-      const hello = agent.id === LEAD ? 'I plan the work and split it up. Press p to start.' : `I use ${agent.skills.length ? agent.skills.join(', ') : 'no extra skills'}. My steps will show up here.`;
-      wrap(hello, inner).slice(0, room).forEach((line, i) => canvas.text(x + 2, y + 1 + i, line, { fg: C.grey }));
-      return;
+      const hello = agent.id === LEAD ? 'I plan the work and split it up. Press p to start.' : `${agent.skills.length ? `I work with ${agent.skills.join(', ')}.` : 'I need no extra skills.'} What I do will show up here.`;
+      return wrap(hello, w).slice(0, room).forEach((line, i) => canvas.text(x, y + i, line, { fg: C.grey }));
     }
     const rows = [];
-    // Enough entries to fill the box and whatever is scrolled past.
+    // Enough entries to fill the space and whatever is scrolled past.
     for (let i = agent.feed.length - 1; i >= 0 && rows.length < room + this.scroll; i--) {
-      const { kind, text } = agent.feed[i];
+      const { kind } = agent.feed[i];
+      let { text } = agent.feed[i];
+      // Shown elsewhere already: as the title, below as the question, or on the next line.
+      if (kind === 'task' && agent.task && text.startsWith(`${agent.task} `)) continue;
+      if (agent.ask && i === agent.feed.length - 1 && text === agent.ask.text) continue;
+      if (kind === 'text') text = text.split('\n').filter((line) => !ENDING.test(line)).join('\n').trim();
+      if (!text) continue;
       const [icon, fg] = FEED[kind] ?? FEED.text;
-      const lines = kind === 'tool' ? [clip(text, inner - 2)] : wrap(text, inner - (icon ? 2 : 0));
-      rows.unshift(...lines.map((line, n) => ({ icon: n ? '' : icon, indent: icon ? 2 : 0, line, fg })));
+      const lines = kind === 'tool' ? [clip(text, w - 2)] : wrap(text, w - 2);
+      const block = lines.map((line, n) => ({ icon: n ? '' : icon, line, fg, bold: kind === 'task' }));
+      // Air between steps and words, so each stands on its own.
+      if (i > 0 && !(kind === 'tool' && agent.feed[i - 1].kind === 'tool')) block.unshift({ line: '' });
+      rows.unshift(...block);
     }
+    while (rows.length && !rows[0].line) rows.shift();
     this.scroll = Math.max(0, Math.min(this.scroll, rows.length - room));
     const end = rows.length - this.scroll;
     rows.slice(Math.max(0, end - room), end).forEach((row, i) => {
-      if (row.icon) canvas.text(x + 2, y + 1 + i, row.icon, { fg: row.fg, bold: true });
-      canvas.text(x + 2 + row.indent, y + 1 + i, row.line, { fg: row.fg }, inner - row.indent);
+      if (row.icon) canvas.text(x, y + i, row.icon, { fg: row.fg, bold: true });
+      canvas.text(x + 2, y + i, row.line, { fg: row.fg, bold: row.bold }, w - 2);
     });
-    if (this.scroll) canvas.text(x + w - 14, y + h - 1, ' PgDn: newest ', { fg: C.amber });
+    if (this.scroll) canvas.text(x + w - 14, y + room - 1, ' PgDn: newest ', { fg: 0x14161c, bg: C.amber });
   }
 
   /** What the agent waits for. Always in full, or `y` stays off. */
   question(canvas, x, y, w, bottom) {
     const { agent } = this;
-    const { title } = ANSWERS[agent.ask.kind];
-    const lines = agent.ask.text ? wrap(agent.ask.text, w - 4) : [];
-    const most = Math.max(1, bottom - y - 3);
+    const { title, keys } = ANSWERS[agent.ask.kind] ?? ANSWERS.stopped;
+    const lines = agent.ask.text ? wrap(agent.ask.text, w - 3) : [];
+    const most = Math.max(1, bottom - y - 2);
     const shown = lines.slice(0, most);
     this.readable = agent.ask.kind !== 'permission' || shown.length === lines.length;
     const top = bottom - shown.length - 2;
-    for (let i = 1; i < w - 1; i++) canvas.set(x + i, top, '─', C.amber);
-    canvas.text(x + 2, top, ` ${agent.title} ${title} `, { fg: C.amber, bold: true });
+    for (let row = top; row < bottom; row++) canvas.text(x, row, '▌', { fg: C.amber });
+    canvas.text(x + 2, top, `${agent.title} ${title}`, { fg: C.amber, bold: true }, w - 2);
     shown.forEach((line, i) => canvas.text(x + 2, top + 1 + i, line, { fg: C.chalk }));
-    drawKeys(canvas, bottom - 1, ANSWERS[agent.ask.kind].keys, x + 2);
+    drawKeys(canvas, bottom - 1, keys, x + 2, this.app, x + w);
     return top;
   }
 
+  /** The one thing that moves things forward now. */
+  nextStep() {
+    const { engine, agent } = this;
+    const waiting = engine.agents.filter((a) => a.ask);
+    if (waiting.length) return { text: `${waiting.map((a) => a.title).join(' and ')} ${waiting.length === 1 ? 'needs' : 'need'} you.${agent.ask ? '' : ' Press Space to go there.'}`, fg: C.coral };
+    if (!engine.tasks.length) return { text: engine.working.length ? 'The lead is planning.' : 'Start here: press p and say what the first version must do.', fg: C.chalk };
+    const open = engine.tasks.filter((t) => t.status !== 'done').length;
+    if (engine.working.length) return { text: `${engine.working.length} working, ${open} to go.`, fg: C.grey };
+    if (open) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Press a to start, or Enter for just the chosen one.`, fg: C.chalk };
+    return { text: 'All done. Press v to see what changed, or p to plan more.', fg: C.pitch };
+  }
+
   footer(canvas, y, W, { t }) {
-    const { engine } = this;
+    const { engine, agent } = this;
     if (this.input) {
       const to = this.input.mode === 'plan' ? 'Plan' : engine.agent(this.input.agent).title;
       const x = canvas.text(1, y, `${to} ›`, { fg: C.amber, bold: true }) + 1;
       this.input.draw(canvas, x, y, W - x - 1, t);
-      return drawKeys(canvas, y + 1, [['Enter', 'send'], ['Esc', 'cancel']]);
+      return drawKeys(canvas, y + 1, [['Enter', 'send'], ['Esc', 'cancel']], 1, this.app);
     }
     // A raised hand hides older messages, and a newer message hides the hand.
     const { notice } = engine;
     const fresh = notice && Date.now() - notice.at < 12_000 && !(engine.askedAt > notice.at && engine.agents.some((a) => a.ask));
-    if (fresh) canvas.text(1, y, engine.notice.text, { fg: C.amber }, W - 2);
-    else {
-      const waiting = engine.agents.filter((a) => a.ask);
-      const busy = engine.working.length;
-      const text = waiting.length ? `${waiting.map((a) => a.title).join(' and ')} ${waiting.length === 1 ? 'needs' : 'need'} you.${this.agent.ask ? '' : ' Press Space to go there.'}` : busy ? `${busy} working.` : engine.tasks.length ? 'The crew is ready.' : 'Start by making a plan.';
-      canvas.text(1, y, text, { fg: waiting.length ? C.coral : C.grey }, W - 2);
-    }
-    const { agent } = this;
+    const { text, fg } = fresh ? { text: notice.text, fg: C.amber } : this.nextStep();
+    canvas.text(1, y, text, { fg }, W - 2);
+    const open = engine.tasks.some((k) => k.status !== 'done');
     const working = agent.status === 'working';
-    const open = engine.tasks.some((t) => t.status !== 'done');
     drawKeys(canvas, y + 1, [
-      !open && ['p', engine.tasks.length ? 'plan more' : 'plan'],
-      open && ['a', engine.auto ? 'stop auto' : 'start all'],
-      open && ['Enter', 'start one'],
-      working ? ['s', 'stop'] : ['m', 'message'],
+      open ? ['a', engine.auto ? 'stop auto' : 'start all'] : ['p', engine.tasks.length ? 'plan more' : 'plan'],
+      ['m', 'message'],
+      working && ['s', 'stop'],
+      ['x', 'Claude or Codex'],
+      this.changed && ['v', 'changes'],
       ['←→', 'agent'],
-      ['↑↓', 'task'],
-      agent.session && !working && ['o', 'open'],
-      ['+-', 'budget'],
-      ['?', 'help'],
+      ['?', 'all keys'],
       ['q', 'quit'],
-    ]);
+    ], 1, this.app);
   }
 }
