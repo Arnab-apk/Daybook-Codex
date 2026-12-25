@@ -17,24 +17,29 @@ Give Claude Code the same task with and without a skill. CrewDraft compares the 
 
 ## Install
 
-With [Node.js 22.13+](https://nodejs.org/) and [Git](https://git-scm.com/) installed, try the interactive tour directly from GitHub. It runs a simulated crew without a model account or API charges.
+Use [Node.js 22.13+](https://nodejs.org/) and [Git](https://git-scm.com/). Try a simulated crew in your terminal without a model account or API charges.
 
 ```bash
-npx github:Arnab-apk/Daybook-Codex tour
+npx crewdraft@latest tour
 ```
 
-For a global install, use the [npm package](https://www.npmjs.com/package/crewdraft) once its version is **0.2.1 or newer**.
+To install the CLI globally, run
 
 ```bash
 npm install -g crewdraft
-crewdraft tour
+crewdraft --version
 ```
 
-If npm shows `0.0.0-stage`, that version is a placeholder. Install the working CLI from GitHub instead.
+Run `crewdraft` to open the app or `crewdraft tour` to repeat the demo. Update with `npm install -g crewdraft@latest` and remove with `npm uninstall -g crewdraft`.
+
+<details>
+<summary>Install the development version from GitHub</summary>
 
 ```bash
 npm install -g github:Arnab-apk/Daybook-Codex
 ```
+
+</details>
 
 <details>
 <summary>Install Git, Node.js and CrewDraft together</summary>
@@ -51,7 +56,7 @@ irm https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.ps1 |
 curl -fsSL https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.sh | sh
 ```
 
-Review the [PowerShell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.ps1) or [shell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.sh) before running it. Re-run your install command to update. Remove the CLI with `npm uninstall -g crewdraft`.
+Review the [PowerShell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.ps1) or [shell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.sh) before running it.
 
 </details>
 
