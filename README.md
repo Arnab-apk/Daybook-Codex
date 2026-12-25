@@ -1,60 +1,92 @@
 <h1 align="center">CrewDraft</h1>
 
-<p align="center"><b>Skills try out. The best ones make your AI crew.</b></p>
+<p align="center"><strong>Test a coding skill before you give it a place on your team.</strong></p>
 
-<p align="center"><img src="docs/demo.gif" width="858" alt="The CrewDraft terminal app: a practice crew plans, asks a question, asks to run a command and finishes its tasks"></p>
+<p align="center">
+  <a href="https://github.com/Arnab-apk/Daybook-Codex/actions/workflows/test.yml"><img alt="Cross-platform tests" src="https://github.com/Arnab-apk/Daybook-Codex/actions/workflows/test.yml/badge.svg?branch=main"></a>
+  <a href="https://www.npmjs.com/package/crewdraft"><img alt="CrewDraft on npm" src="https://img.shields.io/badge/npm-crewdraft-CB3837?logo=npm"></a>
+  <a href="https://nodejs.org/"><img alt="Requires Node.js 22.13 or newer" src="https://img.shields.io/badge/Node.js-%E2%89%A522.13-417E38?logo=nodedotjs"></a>
+  <a href="https://github.com/Arnab-apk/Daybook-Codex/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-465469"></a>
+</p>
 
-You have an idea. There are thousands of agent skills, and nobody can tell you which ones help. CrewDraft finds the ones that fit, races them against plain Claude, and sets up a crew from the winners. **Claude Code or Codex** does the work, and you run it all from one calm terminal screen.
+Give Claude Code the same task with and without a skill. CrewDraft compares the checks each run passes and what it costs. Then you can assign the selected skills to **Claude Code or Codex** agents, review changes and track token usage in one terminal.
 
-**In this guide:** [Install](#install) · [Your first crew](#your-first-crew) · [The control room](#the-control-room) · [How do I...](#how-do-i) · [Without the app](#without-the-app) · [All options](#all-options) · [When something goes wrong](#when-something-goes-wrong) · [Money](#money) · [Safety](#safety)
+<p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
+
+<p align="center"><a href="#install">Install</a> · <a href="#your-first-crew">First crew</a> · <a href="#the-control-room">Controls</a> · <a href="#see-token-usage">Token usage</a> · <a href="#all-options">CLI options</a> · <a href="#money">Costs</a> · <a href="#safety">Safety</a></p>
 
 ## Install
 
-One line sets up everything. It installs [Git](https://git-scm.com) and [Node.js](https://nodejs.org) if you do not have them, then CrewDraft. What you already have is left alone.
-
-**Windows**, in PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.ps1 | iex
-```
-
-**macOS and Linux:**
+With [Node.js 22.13+](https://nodejs.org/) and [Git](https://git-scm.com/) installed, try the interactive tour directly from GitHub. It runs a simulated crew without a model account or API charges.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.sh | sh
+npx github:Arnab-apk/Daybook-Codex tour
 ```
 
-**With npm**, if you have Git and Node.js 22.13 or newer:
+For a global install, use the [npm package](https://www.npmjs.com/package/crewdraft) once its version is **0.2.1 or newer**.
+
+```bash
+npm install -g crewdraft
+crewdraft tour
+```
+
+If npm shows `0.0.0-stage`, that version is a placeholder. Install the working CLI from GitHub instead.
 
 ```bash
 npm install -g github:Arnab-apk/Daybook-Codex
 ```
 
-Now `crewdraft` works in every folder. To try it without installing, use `npx github:Arnab-apk/Daybook-Codex`.
+<details>
+<summary>Install Git, Node.js and CrewDraft together</summary>
 
-You also need [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex/cli). One is enough, both is better. If one is missing, CrewDraft installs it for you the first time you start it, after you press `Enter`.
+**Windows PowerShell**
 
-| To | Run |
+```powershell
+irm https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.ps1 | iex
+```
+
+**macOS and Linux**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.sh | sh
+```
+
+Review the [PowerShell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.ps1) or [shell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.sh) before running it. Re-run your install command to update. Remove the CLI with `npm uninstall -g crewdraft`.
+
+</details>
+
+## See what a skill changes
+
+Try a project idea without spending credits or writing files.
+
+```bash
+crewdraft scout "food waste tracker for my hostel"
+```
+
+The results group suggested skills by job, including screens, APIs and databases. To test just the interface skills, run the next command in an interactive terminal. **Tryouts use your Claude Code plan or credits.**
+
+```bash
+crewdraft tryout "food waste tracker for my hostel" --only ui --rounds 5
+```
+
+In the [meal booking task](https://github.com/Arnab-apk/Daybook-Codex/tree/main/tasks/booking-form), each run builds a lunch form. The checker looks for five fields, a mobile email keyboard and a limit of one to five plates. A cheaper skill that misses a check can lose its place. Cost breaks a tie only when the observed scores match on every task.
+
+| What you want to do | What you need |
 | --- | --- |
-| Update | the install command again |
-| Remove | `npm uninstall -g crewdraft` |
-
-This is an early version. Save your work in git before you let a crew loose on a project you care about.
+| Take the tour, scout skills or select by match | No model account |
+| Compare a skill with a baseline | [Claude Code](https://claude.com/claude-code) |
+| Run a crew and review its work | Claude Code, [Codex CLI](https://developers.openai.com/codex/cli) or both |
+| Inspect saved usage and handovers | A local crew record |
 
 ## Your first crew
 
+Start in a fresh folder or commit your work first. Agents will edit files in the project.
+
 ```bash
-cd my-projects
-crewdraft
+crewdraft "food waste tracker for my hostel"
 ```
 
-**1. Take the tour.** It opens the first time, takes a minute and is free. `crewdraft tour` shows it again.
-
-**2. Connect your accounts.** CrewDraft shows whether Claude Code and Codex are ready. Press `Enter` on one that is not. It gets installed if it is missing, and then its own sign-in page opens in your browser. Press `Esc` to go on.
-
-**3. Type your idea** in a few words, such as `food waste tracker for my hostel`, and press `Enter`. `Tab` fills in an example.
-
-**4. Check the skills it found.** Each line is a skill, and the text below says why it was picked. This part is free.
+**1. Review the shortlist.** Use `crewdraft accounts` to connect your tools if needed. Each suggestion explains why it fits your idea.
 
 | Key | What it does |
 | --- | --- |
@@ -64,17 +96,17 @@ crewdraft
 | `d` | Skip the tryouts and pick by match. **Free** |
 | `Enter` | Test the skills first. **Uses your Claude plan** |
 
-**5. Run the tryouts, if you want.** You see the limit first and change it with `+` and `-`. `Enter` starts. Each skill does the same task as plain Claude, and hidden checks score the work.
+**2. Run the tryouts, if you want.** You see the limit first and change it with `+` and `-`. `Enter` starts. Each skill does the same task as plain Claude, and hidden checks score the work.
 
-**6. Set up the crew.** `Tab` chooses Claude Code or Codex. Then choose the folder and press `Enter`. Your own files are never replaced unless you press `Ctrl+F`.
+**3. Set up the crew.** `Tab` chooses Claude Code or Codex. Then choose the folder and press `Enter`. Your own files are never replaced unless you press `Ctrl+F`.
 
-**7. Build.** The control room opens. Press `p`, say what the first version must do, and press `Enter`. When the plan is there, press `a` to start everything.
+**4. Build.** The control room opens. Press `p`, say what the first version must do, and press `Enter`. When the plan is there, press `a` to start everything.
 
 That is all. The line at the bottom always tells you the next step. Press `q` to stop, and run `crewdraft` in the same folder to carry on.
 
 ## The control room
 
-<img src="docs/control-room.png" alt="The control room: agents, tasks and usage on the left, one agent in full on the right, and a question at the bottom">
+<img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/control-room.png" alt="The control room: agents, tasks and usage on the left, one agent in full on the right, and a question at the bottom">
 
 On the left: your agents, the tasks, and how much of your plans is left. On the right: what the chosen agent is doing. A `?` means someone needs you.
 
@@ -110,7 +142,7 @@ The mouse works too: click an agent, a task or a key, and scroll to read back. H
 
 Press `x` in the control room. Pick the tool with `Tab` and the model with `↑` `↓`. `Enter` changes this agent, `A` changes everyone. You can mix them, such as Frontend on Claude and Backend on Codex.
 
-<img src="docs/choose.png" alt="Choosing who runs an agent: both tools with their plan, what is left of each limit, and the models">
+<img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/choose.png" alt="Choosing who runs an agent: both tools with their plan, what is left of each limit, and the models">
 
 For a crew you already have: `crewdraft open --agent codex`.
 
@@ -129,7 +161,7 @@ The agent stops and says when the limit resets. You can:
 
 Press `v`. Choose a file with `↑` `↓` and go to older changes with `←`. `u` takes the whole change back and puts the task on the list again. Your own git history is never touched.
 
-<img src="docs/changes.png" alt="The changes screen: files an agent changed, with the lines it added and removed">
+<img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/changes.png" alt="The changes screen: files an agent changed, with the lines it added and removed">
 
 ### Change my mind while it works
 
@@ -160,6 +192,14 @@ Run `crewdraft` in your project, go through the steps, and type that folder when
 Commit `crew.json`. It pins every skill to an exact version. Anyone can then run `crewdraft use you/your-repo` and get the same crew.
 
 ### See token usage
+
+Run these commands in the crew’s project folder.
+
+```bash
+crewdraft tokens analyze --json
+crewdraft tokens forecast
+crewdraft memory compact
+```
 
 Press `t` or run `crewdraft tokens analyze` (alias `crewdraft cache stats`). Add `--json` for the per-agent and per-harness counters. These cover completed crew turns since tracking began. Missing usage is excluded. The hit rate divides cache reads by total input, including new cache writes. It says nothing about the price of a token. Claude dollars and Codex fresh input plus output still have separate limits.
 
@@ -245,7 +285,7 @@ Still stuck? [Open an issue](https://github.com/Arnab-apk/Daybook-Codex/issues) 
 
 ## How far to trust the results
 
-**The rule: a skill that cannot beat plain Claude does not make the team.** Every skill costs tokens on every run, so it has to earn its place.
+For a tested job, CrewDraft drafts a skill when it reliably passes more checks or costs less with matching scores. An inconclusive result keeps it on the bench.
 
 - "We cannot tell" is a real answer. It shows up as **BENCHED** or **UNSURE**.
 - We measured the verdict on 2,000 made-up tryouts with five runs a side. A skill that changes nothing still gets drafted by luck about 8% of the time. A true 30-point gain is found about 92% of the time, a 20-point gain about 61%. Use `--rounds 10` for a closer look.
@@ -257,7 +297,7 @@ Still stuck? [Open an issue](https://github.com/Arnab-apk/Daybook-Codex/issues) 
 
 - Free: the tour, finding skills, setting up a crew, and looking at your limits.
 - Uses your plan or credits: tryouts, and everything agents do. Nothing starts until you agree, and scripts have to pass `--yes`.
-- Claude Code reports dollars and Codex reports tokens, so each has its own limit: $5 and 2 million tokens to begin with. Tokens read from cache are not counted.
+- Claude Code reports dollars and Codex reports tokens, so each has its own limit: $5 and 2 million tokens to begin with. The Codex budget counts fresh input and output. The usage report also shows cache reads.
 - A turn starts only if its own cap still fits in your limit. A cap can be passed by a little, so treat the limit as close, not exact.
 - Dollars are Claude Code's own estimates. What you pay depends on your plan.
 
@@ -273,7 +313,7 @@ Still stuck? [Open an issue](https://github.com/Arnab-apk/Daybook-Codex/issues) 
 
 No scanner catches everything. Read what you install.
 
-## Not there yet
+## Current limits
 
 - Only Claude Code and Codex.
 - Agents share one folder. Tasks are planned so they do not touch the same files, but nothing enforces it.
@@ -282,6 +322,6 @@ No scanner catches everything. Read what you install.
 
 ## Help out
 
-The most useful thing you can add is a **skill** or a **tryout task**. Both are small: see [CONTRIBUTING.md](CONTRIBUTING.md). How it all works is in [docs/design.md](docs/design.md).
+Contribute a skill or tryout task using the [contributor guide](https://github.com/Arnab-apk/Daybook-Codex/blob/main/CONTRIBUTING.md). Read the [design notes](https://github.com/Arnab-apk/Daybook-Codex/blob/main/docs/design.md) or [report an issue](https://github.com/Arnab-apk/Daybook-Codex/issues).
 
-MIT
+[Changelog](https://github.com/Arnab-apk/Daybook-Codex/blob/main/CHANGELOG.md) · [MIT license](https://github.com/Arnab-apk/Daybook-Codex/blob/main/LICENSE)

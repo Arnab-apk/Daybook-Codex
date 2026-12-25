@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Added a guided example, installation options and links to the demo and screenshots on npm.
+- Updated the package summary and search keywords. The CLI behavior is unchanged.
+
 ## 0.2.0
 
 - Cost breaks ties only when the observed scores match on each task.

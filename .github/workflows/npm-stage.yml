@@ -1,0 +1,55 @@
+name: Stage CrewDraft on npm
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: npm-stage-crewdraft
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Arnab-apk/Daybook-Codex'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Require passing push checks for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')
+          if [ "$result" != success ]; then
+            echo "::error::Wait for all main checks to pass before staging this commit."
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Check tooling and package identity
+        run: |
+          npm install --global npm@11.17.0 --ignore-scripts --no-fund --no-audit
+          npm --version
+          node -e "const p=require('./package.json');if(p.name !== 'crewdraft' || p.repository.url !== 'git+https://github.com/Arnab-apk/Daybook-Codex.git')process.exit(1)"
+      - name: Test the package that will be staged
+        run: |
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/manifest.json"
+          file=$(node -p "require(process.env.RUNNER_TEMP + '/manifest.json')[0].filename")
+          npm install --prefix "$RUNNER_TEMP/smoke" --global --offline --ignore-scripts --no-fund --no-audit "./$file"
+          test "$("$RUNNER_TEMP/smoke/bin/crewdraft" --version)" = "$(node -p "require('./package.json').version")"
+          "$RUNNER_TEMP/smoke/bin/crewdraft" --help
+          echo "FILE=$file" >> "$GITHUB_ENV"
+          sha1sum "$file" >> "$GITHUB_STEP_SUMMARY"
+          sha512sum "$file" >> "$GITHUB_STEP_SUMMARY"
+      - name: Submit for maintainer approval on npm
+        run: npm stage publish "./$FILE" --access public --tag latest --ignore-scripts
