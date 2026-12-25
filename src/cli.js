@@ -1,3 +1,4 @@
+import { exportNotes } from './crew/memory.js';
 import { lines, report } from './crew/usage.js';
 import { readRecord } from './crew/record.js';
 import { existsSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'tokens', 'cache'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'tokens', 'cache', 'memory'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
@@ -25,6 +26,7 @@ ${bold('Usage')}
   crewdraft "food waste app for hostels"     Start with an idea
 
 ${bold('Commands')}
+  memory compact    Print short handovers for active tasks (export for JSON)
   tokens analyze    Show crew token counts and cache hit rates (also cache stats)
   tour              Take the one-minute tour. Free
   open              Open the control room of the crew in this folder
@@ -373,6 +375,12 @@ export async function main(argv) {
     const idea = positionals.join(' ');
     if (!idea.trim().includes(' ')) throw new UsageError(`"${clean(idea)}" is not a command. For an idea, use a few words: crewdraft "food waste app for hostels"`);
     return ideaCommand('draft', idea, flags);
+  }
+  if (first === 'memory') {
+    if (rest.length !== 1 || !['compact', 'export'].includes(rest[0])) throw new UsageError('Use crewdraft memory compact or memory export');
+    const notes = exportNotes((await readRecord(flags.dir)).crew);
+    return say(flags.json || rest[0] === 'export' ? JSON.stringify(notes, null, 2)
+      : notes.map((n) => n.agent + '\n' + n.notes).join('\n\n') || 'No active tasks.');
   }
   if (first === 'tokens' || first === 'cache') {
     const action = first === 'tokens' ? 'analyze' : 'stats';

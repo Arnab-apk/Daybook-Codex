@@ -163,6 +163,10 @@ Commit `crew.json`. It pins every skill to an exact version. Anyone can then run
 
 Press `t` or run `crewdraft tokens analyze` (alias `crewdraft cache stats`). Add `--json` for the per-agent and per-harness counters. These cover completed crew turns since tracking began. Missing usage is excluded. The hit rate divides cache reads by total input, including new cache writes. It says nothing about the price of a token. Claude dollars and Codex fresh input plus output still have separate limits.
 
+### Hand off a task
+
+Switching tools automatically passes an extract of the current task, the last issue, file paths and recent steps. Each extract is limited to 1,600 characters and uses no model call. Run `crewdraft memory compact` to preview saved active tasks or `crewdraft memory export` for JSON on stdout. Review notes before sharing. They may contain private project details despite basic redaction. They do not carry approval grants or replace the original session.
+
 ## Without the app
 
 ```bash
