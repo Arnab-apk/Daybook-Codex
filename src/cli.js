@@ -12,7 +12,7 @@ import { HARNESSES, isHarness, PERMISSIONS } from './harness/index.js';
 import { buildPicks, draftCrew, loadCrew } from './flow.js';
 import { isRepo } from './skills.js';
 import { loadCatalog, loadSource, scout } from './scout.js';
-import { planHeats, runHeats } from './tryout/heats.js';
+import { planHeats, preview, runHeats } from './tryout/heats.js';
 import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
@@ -45,6 +45,7 @@ ${bold('Choosing')}
   --rivals <n>         Skills competing for each job, 1 to 3. Default 2
 
 ${bold('Tryouts')} (these use Claude Code, so they use your plan or credits)
+  --plan               Preview tryout cache reuse and cost caps without model calls
   --no-tryouts         Pick by match only. Free
   --only <needs>       Test only these, like ui,api
   --rounds <n>         Runs per skill, 4 to 20. Default 5
@@ -83,6 +84,7 @@ const OPTIONS = {
   tryouts: { type: 'boolean', default: true },
   only: { type: 'string' },
   rounds: { type: 'string', default: '5' },
+  plan: { type: 'boolean' },
   budget: { type: 'string', default: '5' },
   model: { type: 'string', default: 'sonnet' },
   parallel: { type: 'string', default: '3' },
@@ -271,6 +273,18 @@ async function ideaCommand(command, idea, flags) {
 
   let outcome = null;
   const heats = tryoutPlan(found.slots, tasks, flags);
+  if (flags.plan) {
+    const plan = await preview(heats, options);
+    if (flags.json) return say(JSON.stringify(plan, null, 2));
+    say(bold('Tryout preview') + '  ' + plan.saved + ' cached, ' + plan.remaining + ' new runs');
+    for (const task of plan.tasks) {
+      say(cyan(task.task));
+      say(table(task.arms.map((a) => [clean(a.name), a.saved + ' cached', a.remaining + ' new'])));
+    }
+    say('At the per-run cap ' + money(plan.fullCapUsd) + ' total. Budget ' + money(plan.budgetUsd) + '.');
+    if (!plan.fitsAtCap) say(yellow(plan.canStart ? 'The budget may stop the tryout early.' : 'The budget cannot cover one run.'));
+    return say('No model calls made.');
+  }
   let test = command === 'tryout' || flags.tryouts;
   // Tryouts cost money, so a script has to ask for them with --yes.
   if (test && heats.length && !flags.yes) {
@@ -374,6 +388,7 @@ export async function main(argv) {
   if (flags.help) return say(HELP);
 
   const [first, ...rest] = positionals;
+  if (flags.plan && first !== 'tryout') throw new UsageError('Use --plan with crewdraft tryout "idea".');
   const isIdea = first && !COMMANDS.includes(first);
   // The app needs a real terminal. Pipes, scripts and --yes get plain text.
   const full = isInteractive() && process.env.TERM !== 'dumb' && !flags.plain && !flags.yes && !flags.json;

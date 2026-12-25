@@ -222,6 +222,16 @@ Set `--eco-claude` or `--eco-codex` to route new eco sessions to a model you hav
 
 Run `crewdraft tokens forecast --json` to estimate remaining turns from the last 20 positive spend samples for each harness. Estimates start after three samples and exclude in-flight spend.
 
+### Preview a benchmark before spending credits
+
+```bash
+crewdraft tryout "food waste tracker for my hostel" --only ui --rounds 5 --plan
+```
+
+The preview checks the local results cache and lists the remaining runs for each skill and the baseline. It can fetch and scan skills, but starts no model, even with `--yes`. The full cost assumes every remaining run reaches its cap. A smaller budget can stop a real tryout early.
+
+Add `--json` for a machine-readable plan. Remove `--plan` to run the benchmark with your approval. The JSON results include mean scores, USD cost, duration, measured token totals and missing observations for each side, including cached results. The top-level `spent` covers this invocation only. Under `evidence`, `higher` and `lower` are one-sided permutation p-values for each comparison, without correction for multiple comparisons. Different reported models yield an unsure verdict.
+
 ## Without the app
 
 ```bash

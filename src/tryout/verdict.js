@@ -62,7 +62,14 @@ export function judge(tasks) {
   const priced = usable.every((t) => [...t.skill, ...t.plain].every((r) => r.cost > 0));
   const cost = priced ? chance(usable.map((t) => ({ skill: t.skill.map((r) => Math.log(r.cost)), plain: t.plain.map((r) => Math.log(r.cost)) }))) : null;
   const costGap = cost ? Math.exp(cost.gap) - 1 : null;
-  const facts = { scoreGap: score.gap, costGap };
+  const facts = {
+    scoreGap: score.gap, costGap,
+    evidence: {
+      shuffles: SHUFFLES,
+      score: { higher: score.higher, lower: score.lower },
+      cost: cost && { higher: cost.higher, lower: cost.lower },
+    },
+  };
   const price = costGap === null ? '' : `, ${percent(costGap)} ${costGap < 0 ? 'cheaper' : 'more expensive'}`;
 
   if (score.gap >= MIN_GAIN && score.higher <= SURE) return { verdict: 'drafted', reason: `passed ${percent(score.gap)} more checks${price}`, ...facts };

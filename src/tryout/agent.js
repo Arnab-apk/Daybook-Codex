@@ -1,4 +1,5 @@
 // Runs Claude Code once in a workspace and reports what it cost.
+import { claudeUsage } from '../crew/usage.js';
 import { explain, install, locate } from '../harness/claude.js';
 import { start, stopProgram } from '../harness/process.js';
 
@@ -70,6 +71,7 @@ export function runClaude(prompt, { cwd, model, perRun, skillFile, timeout = 15 
       if (data?.is_error && !overBudget) return reject(new AgentError(String(data.result ?? data.errors?.[0] ?? data.subtype ?? 'unknown error').slice(0, 300)));
       resolve({
         cost: Number(data?.total_cost_usd) || (timedOut ? perRun : 0),
+        usage: claudeUsage(data?.usage),
         turns: data?.num_turns ?? null,
         ms: Date.now() - started,
         model: mainModel(data?.modelUsage) ?? model ?? null,

@@ -1,5 +1,6 @@
 // Runs the tryouts: for each need, every rival and plain Claude do the same
 // task several times. Emits events so any screen can follow along.
+import { mergeUsage } from '../crew/usage.js';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -52,12 +53,57 @@ async function runOnce({ heat, arm, model, perRun, signal, agent }) {
   }
 }
 
+function summarize(runs) {
+  const mean = (key) => runs.length && runs.every((r) => Number.isFinite(r[key]))
+    ? runs.reduce((sum, r) => sum + r[key], 0) / runs.length : null;
+  return {
+    runs: runs.length,
+    models: [...new Set(runs.map((r) => r.model).filter(Boolean))],
+    meanScore: mean('score'),
+    meanCostUsd: runs.every((r) => r.cost > 0) ? mean('cost') : null,
+    meanMs: mean('ms'),
+    usage: mergeUsage(...runs.map((r) => r.usage)),
+  };
+}
+
 export function results(heats) {
   return heats.map((heat) => {
     const plain = heat.arms.find((a) => a.plain);
-    const rivals = heat.arms.filter((a) => !a.plain).map((arm) => ({ id: arm.id, name: arm.name, sha256: arm.sha256, runs: arm.runs.length, ...judge([{ skill: arm.runs, plain: plain.runs }]) }));
-    return { need: heat.need, label: heat.label, task: heat.task.id, rivals, winner: pickWinner(rivals) };
+    const baseline = summarize(plain.runs);
+    const rivals = heat.arms.filter((a) => !a.plain).map((arm) => {
+      const sample = summarize(arm.runs);
+      const mixed = new Set([...baseline.models, ...sample.models]).size > 1;
+      const decision = mixed
+        ? { verdict: 'unsure', reason: 'different models, rerun with a pinned model', scoreGap: null, costGap: null }
+        : judge([{ skill: arm.runs, plain: plain.runs }]);
+      return { id: arm.id, name: arm.name, sha256: arm.sha256, ...sample, ...decision };
+    });
+    return { need: heat.need, label: heat.label, task: heat.task.id, version: heat.task.version, baseline, rivals, winner: pickWinner(rivals) };
   });
+}
+
+// Both the preview and the scheduler read the same cache keys and round limits.
+async function cached(arm, task, { model, perRun, rounds }) {
+  return (await savedRuns({ ...arm, task, model, perRun })).slice(-rounds);
+}
+
+export async function preview(heats, { model, perRun = 0.5, rounds = 5, budget = 5 } = {}) {
+  const tasks = [];
+  let saved = 0;
+  let remaining = 0;
+  for (const heat of heats) {
+    const arms = [];
+    for (const arm of heat.arms) {
+      const runs = await cached(arm, heat.task, { model, perRun, rounds });
+      saved += runs.length;
+      remaining += rounds - runs.length;
+      arms.push({ name: arm.name, saved: runs.length, remaining: rounds - runs.length });
+    }
+    tasks.push({ task: heat.task.id, need: heat.need, arms });
+  }
+  const fullCapUsd = remaining * perRun;
+  return { model, rounds, saved, remaining, perRunUsd: perRun, fullCapUsd, budgetUsd: budget,
+    fitsAtCap: fullCapUsd <= budget + 1e-9, canStart: remaining > 0 && budget + 1e-9 >= perRun, tasks };
 }
 
 /**
@@ -70,7 +116,7 @@ export async function runHeats(heats, { rounds = 5, budget = 5, perRun = 0.5, pa
   let saved = 0;
   for (const heat of heats) {
     for (const arm of heat.arms) {
-      arm.runs = (await savedRuns({ ...arm, task: heat.task, model, perRun })).slice(-rounds);
+      arm.runs = await cached(arm, heat.task, { model, perRun, rounds });
       saved += arm.runs.length;
     }
   }
