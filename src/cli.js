@@ -1,23 +1,47 @@
-import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { CARD_FILE, checkInstalled, openCard } from './card.js';
+import { buildPicks, draftCrew, loadCrew } from './flow.js';
 import { loadCatalog, loadSource, scout } from './scout.js';
+import { planHeats, runHeats } from './tryout/heats.js';
+import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
-import { bold, chooseMany, choose, clean, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
+import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
+
+const COMMANDS = ['scout', 'tryout', 'use', 'check'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
 
 ${bold('Usage')}
-  npx crewdraft scout "food waste app for hostels"
+  npx crewdraft "food waste app for hostels"
 
 ${bold('Commands')}
-  scout "idea"     Find skills that fit the idea. Free, changes nothing
+  "idea"            Scout, try out and draft a crew into this folder
+  scout "idea"      Only find skills that fit. Free, changes nothing
+  tryout "idea"     Find skills and test them. Changes nothing
+  use <card>        Set up a crew from a card: a file, a link or owner/repo
+  check             See if the installed skills still match crew.json
 
-${bold('Options')}
+${bold('Choosing')}
   --kind <kind>        ${Object.keys(KINDS).join(', ')}
   --stack <stack>      ${Object.keys(STACKS).join(', ')}
   --source <repo>      Also look in this GitHub repo (owner/name). Repeatable
   --rivals <n>         Skills competing for each job, 1 to 3. Default 2
+
+${bold('Tryouts')} (these use Claude Code, so they use your plan or credits)
+  --no-tryouts         Pick by match only. Free
+  --only <needs>       Test only these, like ui,api
+  --rounds <n>         Runs per skill, 4 to 20. Default 5
+  --budget <usd>       Stop before spending more than this. Default 5
+  --model <model>      Default sonnet
+  --parallel <n>       Runs at the same time, 1 to 8. Default 3
+
+${bold('Other')}
+  --dir <folder>       Where to set up the crew. Default: here
+  --force              Replace files that are already there
   -y, --yes            Accept the suggestions, ask nothing
   --json               Print the result as JSON
   -h, --help           Show this help
@@ -29,6 +53,14 @@ const OPTIONS = {
   stack: { type: 'string' },
   source: { type: 'string', multiple: true, default: [] },
   rivals: { type: 'string', default: '2' },
+  tryouts: { type: 'boolean', default: true },
+  only: { type: 'string' },
+  rounds: { type: 'string', default: '5' },
+  budget: { type: 'string', default: '5' },
+  model: { type: 'string', default: 'sonnet' },
+  parallel: { type: 'string', default: '3' },
+  dir: { type: 'string', default: '.' },
+  force: { type: 'boolean', default: false },
   yes: { type: 'boolean', short: 'y', default: false },
   json: { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
@@ -96,10 +128,182 @@ const scoutJson = (spec, { slots, removed, scouted }) => ({
   removed,
 });
 
+const money = (n) => `$${n.toFixed(2)}`;
+
+function tryoutPlan(slots, tasks, flags) {
+  const only = flags.only?.split(',').map((n) => n.trim()).filter(Boolean);
+  for (const need of only ?? []) if (!tasks.some((t) => t.need === need)) throw new UsageError(`--only: there is no tryout for "${need}". Use: ${tasks.map((t) => t.need).join(', ')}`);
+  return planHeats(slots, tasks).filter((h) => !only || only.includes(h.need));
+}
+
+function tryoutOptions(flags) {
+  if (!/^[\w.@:/-]{1,80}$/.test(flags.model)) throw new UsageError('--model does not look like a model name.');
+  return {
+    rounds: number(flags.rounds, 'rounds', 4, 20),
+    budget: number(flags.budget, 'budget', 0.1, 1000, false),
+    parallel: number(flags.parallel, 'parallel', 1, 8),
+    model: flags.model,
+  };
+}
+
+async function tryOut(heats, options, flags) {
+  const quiet = flags.json;
+  const stop = new AbortController();
+  const onInterrupt = () => {
+    if (stop.signal.aborted) process.exit(130);
+    stop.abort();
+    if (!quiet) say(yellow('\nStopping. Finished runs are saved. Press Ctrl+C again to quit now.'));
+  };
+  process.on('SIGINT', onInterrupt);
+  const bar = quiet ? { update() {}, done() {} } : progress('Tryouts.');
+  try {
+    const outcome = await runHeats(heats, {
+      ...options,
+      signal: stop.signal,
+      onEvent(e) {
+        if (quiet) return;
+        if (e.type === 'plan') {
+          bar.done();
+          say(`\n${bold('Tryouts')}  ${e.total} runs${e.saved ? `, ${e.saved} already done before` : ''}, stops at ${money(options.budget)}\n`);
+        }
+        if (e.type === 'done') {
+          bar.done();
+          say(`  ${dim(e.heat.label)}  ${clean(e.arm.name)}  ${e.run.passed}/${e.run.total} checks  ${money(e.run.cost)}${e.run.note ? yellow(`  ${e.run.note}`) : ''}`);
+          bar.update(`${e.done}/${e.total} runs, ${money(e.spent)} spent`);
+        }
+      },
+    });
+    bar.done();
+    return outcome;
+  } finally {
+    process.off('SIGINT', onInterrupt);
+  }
+}
+
+const VERDICT = {
+  drafted: () => green('DRAFTED'),
+  benched: () => yellow('BENCHED'),
+  cut: () => red('CUT'),
+  unsure: () => dim('UNSURE'),
+};
+
+function showResults(outcome) {
+  say(`\n${bold('Results')}\n`);
+  for (const heat of outcome.results) {
+    say(cyan(heat.label));
+    say(table(heat.rivals.map((r) => [bold(clean(r.name)), VERDICT[r.verdict](), r.reason])));
+  }
+  const { stopped } = outcome;
+  if (stopped?.why === 'budget') say(yellow('\nStopped at the budget. Run it again to continue. Finished runs are saved.'));
+  if (stopped?.why === 'agent') say(red(`\nStopped early: ${clean(stopped.message)}`) + '\nFinished runs are saved. Fix this and run it again to continue.');
+  if (stopped?.why === 'error') say(red(`\nSomething broke in CrewDraft itself: ${clean(stopped.message)}`));
+  if (stopped?.why === 'cancelled') say(yellow('\nStopped. Run it again to continue.'));
+  say(dim(`\n${outcome.done} runs, ${money(outcome.spent)} by Claude Code's own estimate.`));
+}
+
+function showCrew(crew, picks) {
+  say(`\n${bold('Your crew')}\n`);
+  const reason = (name) => picks.find((p) => p.skill?.name === name);
+  for (const role of crew) {
+    say(`${cyan(role.title)}  ${dim(role.job)}`);
+    if (!role.skills.length) say(dim('  No extra skill. Plain Claude does this well.'));
+    else say(table(role.skills.map((s) => [bold(clean(s.name)), reason(s.name).verdict === 'untested' ? dim(`not tested, ${clean(reason(s.name).reason)}`) : green(clean(reason(s.name).reason))])));
+  }
+  const left = picks.filter((p) => !p.skill);
+  if (left.length) say(dim(`\nLeft out: ${left.map((p) => clean(p.reason)).join('; ')}`));
+}
+
+async function setUp(dir, spec, picks, flags) {
+  const target = path.resolve(dir);
+  await mkdir(target, { recursive: true });
+  const { crew, written } = await draftCrew(target, spec, picks, { force: flags.force, model: flags.model });
+  if (flags.json) return say(JSON.stringify({ spec, crew: crew.map((r) => ({ id: r.id, skills: r.skills.map((s) => s.id) })), written }, null, 2));
+  showCrew(crew, picks);
+  say(`\n${green(`Wrote ${written.length} files`)} to ${target}`);
+  say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}`);
+}
+
+async function ideaCommand(command, idea, flags) {
+  const options = tryoutOptions(flags);
+  const tasks = await loadTasks();
+  tryoutPlan([], tasks, flags); // Fail on a bad flag before asking anything.
+  if (command === 'draft' && !flags.force && existsSync(path.join(flags.dir, CARD_FILE))) throw new UsageError(`There is already a crew here (${CARD_FILE}). Use another folder with --dir, or --force to replace it.`);
+  const spec = await askSpec(idea, flags);
+  const found = await findSkills(spec, flags);
+  if (!flags.json) showScout(spec, found);
+  if (command === 'scout') return flags.json ? say(JSON.stringify(scoutJson(spec, found), null, 2)) : say(`\n${green('Nothing was installed.')}`);
+
+  let outcome = null;
+  const heats = tryoutPlan(found.slots, tasks, flags);
+  let test = command === 'tryout' || flags.tryouts;
+  // Tryouts cost money, so a script has to ask for them with --yes.
+  if (test && heats.length && !flags.yes) {
+    const runs = heats.reduce((n, h) => n + h.arms.length, 0) * options.rounds;
+    if (!isInteractive()) {
+      if (command === 'tryout') throw new UsageError(`This would start up to ${runs} Claude Code runs, up to ${money(options.budget)}. Add --yes to agree.`);
+      throw new UsageError(`Add --yes to run tryouts (up to ${money(options.budget)}), or --no-tryouts to pick by match only.`);
+    }
+    say(`\nTryouts run Claude Code up to ${runs} times. They stop before ${bold(money(options.budget))}.`);
+    test = await confirm('Run the tryouts?', false);
+    if (!test && command === 'tryout') return say('Nothing was run.');
+  }
+  if (test && heats.length) {
+    outcome = await tryOut(heats, options, flags);
+    if (command === 'tryout') {
+      if (flags.json) say(JSON.stringify({ spec, ...outcome }, null, 2));
+      else showResults(outcome);
+      if (outcome.stopped && outcome.stopped.why !== 'budget') process.exitCode = 1;
+      return;
+    }
+    if (!flags.json) showResults(outcome);
+    if (outcome.stopped && outcome.stopped.why !== 'budget') {
+      process.exitCode = 1;
+      return flags.json ? say(JSON.stringify({ spec, ...outcome }, null, 2)) : say('\nNo crew was set up.');
+    }
+  } else if (command === 'tryout') return say('No tryout fits this idea yet.');
+
+  const picks = buildPicks(found.slots, outcome?.results);
+  if (isInteractive() && !flags.yes && !flags.json && !(await confirm(`\nSet up this crew in ${path.resolve(flags.dir)}?`, true))) return say('Nothing was written.');
+  return setUp(flags.dir, spec, picks, { ...flags, model: outcome ? flags.model : null });
+}
+
+async function useCommand(from, flags) {
+  if (!from) throw new UsageError('Which card? For example: crewdraft use owner/repo');
+  const trusted = new Set((await loadCatalog()).map((s) => s.sha256));
+  const card = await loadCrew(from, { trusted });
+  const blocked = [];
+  if (!flags.json) say(`\n${bold(clean(card.spec.idea))}\n${dim(`${KINDS[card.spec.kind]}, ${STACKS[card.spec.stack].label}`)}\n`);
+  for (const p of card.picks.filter((x) => x.skill)) {
+    const known = trusted.has(p.skill.sha256);
+    if (!flags.json) say(`  ${bold(p.skill.name)}  ${dim(`github.com/${p.skill.repo}`)}  ${known ? green('in our catalog') : yellow('not in our catalog')}`);
+    for (const f of p.safety.findings) {
+      if (!flags.json) say((f.level === 'block' ? red : yellow)(`    ! ${clean(f.message)} (${clean(f.file)}:${f.line})`));
+      if (f.level === 'block') blocked.push(p.skill.name);
+    }
+  }
+  if (blocked.length) throw new Error(`Not set up. These skills are not safe to use: ${[...new Set(blocked)].join(', ')}`);
+  if (!flags.yes) {
+    if (!isInteractive()) throw new UsageError('Add --yes to set up this crew.');
+    if (!(await confirm('\nSet up this crew? Its results were measured by whoever made the card.', false))) return say('Nothing was written.');
+  }
+  return setUp(flags.dir, card.spec, card.picks, { ...flags, model: card.model });
+}
+
+async function checkCommand(flags) {
+  const card = await openCard(flags.dir);
+  const states = await checkInstalled(flags.dir, card.picks);
+  if (flags.json) say(JSON.stringify(states, null, 2));
+  else {
+    const label = { ok: green('matches'), changed: red('changed since it was drafted'), missing: yellow('missing') };
+    say(states.length ? table(states.map((s) => [bold(s.name), label[s.state]])) : 'This crew uses no extra skills.');
+  }
+  if (states.some((s) => s.state !== 'ok')) process.exitCode = 1;
+}
+
 export async function main(argv) {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
+    parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, allowNegative: true });
   } catch (error) {
     throw new UsageError(error.message.split('. ')[0]);
   }
@@ -107,13 +311,13 @@ export async function main(argv) {
   if (flags.version) return say(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version);
   if (flags.help || !positionals.length) return say(HELP);
 
-  const [command, ...rest] = positionals;
-  if (command === 'scout') {
-    const spec = await askSpec(rest.join(' '), flags);
-    const result = await findSkills(spec, flags);
-    if (flags.json) return say(JSON.stringify(scoutJson(spec, result), null, 2));
-    showScout(spec, result);
-    return say(`\n${green('Nothing was installed.')}`);
+  const [first, ...rest] = positionals;
+  if (!COMMANDS.includes(first)) {
+    const idea = positionals.join(' ');
+    if (!idea.trim().includes(' ')) throw new UsageError(`"${clean(idea)}" is not a command. For an idea, use a few words: crewdraft "food waste app for hostels"`);
+    return ideaCommand('draft', idea, flags);
   }
-  throw new UsageError(`Unknown command "${command}".`);
+  if (first === 'use') return useCommand(rest[0], flags);
+  if (first === 'check') return checkCommand(flags);
+  return ideaCommand(first, rest.join(' '), flags);
 }

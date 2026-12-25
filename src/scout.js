@@ -5,6 +5,7 @@ import { checkSkill } from './safety.js';
 import { fetchSkill, latestCommit, listSkillFolders, SkillError } from './skills.js';
 
 export async function loadCatalog() {
+  if (process.env.CREWDRAFT_CATALOG === 'none') return []; // Only your own --source repos.
   return JSON.parse(await readFile(new URL('../catalog/catalog.json', import.meta.url), 'utf8')).skills;
 }
 

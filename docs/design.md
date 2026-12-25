@@ -29,7 +29,7 @@ not make the team.** Every preloaded skill costs context on every run.
 
 ## Non-goals for this version
 
-- Building the app end to end. The crew is ready to build; you start it.
+- Building the app end to end without you. You start the crew and approve what it does.
 - A public leaderboard.
 - Agents other than Claude Code.
 
@@ -54,7 +54,7 @@ not make the team.** Every preloaded skill costs context on every run.
 | Scout | The catalog is ranked per need. Up to two rivals each | No |
 | Safety | Every shortlisted skill is fetched at its pinned commit and scanned | No |
 | Tryout | Rivals and plain Claude do the same tasks. Hidden checks score them | Yes |
-| Draft | Winners become 3 to 5 agents with shared notes and a crew card | No |
+| Draft | Winners become 2 to 5 agents with shared notes and a crew card | No |
 
 ### Fair tryouts
 
@@ -64,7 +64,9 @@ not make the team.** Every preloaded skill costs context on every run.
 - `--restricted` keeps personal settings, plugins and hooks out of both sides.
 - Scores are the share of hidden checks passed, not pass or fail. Strong
   models pass most simple tasks, so pass or fail hides small differences.
-- Runs are compared in pairs (same task, same round) with a bootstrap interval.
+- A permutation test compares the runs. With 5 runs a side, a skill that changes
+  nothing is drafted by luck about 8% of the time, and a true 30-point gain is
+  found about 92% of the time (measured on 2,000 made-up tryouts).
 - Rounds are interleaved, so stopping at the budget leaves balanced data.
 
 ### Safety
