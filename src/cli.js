@@ -19,8 +19,8 @@ const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
 
 ${bold('Usage')}
-  npx crewdraft                                  Open the app
-  npx crewdraft "food waste app for hostels"     Start with an idea
+  crewdraft                                  Open the app
+  crewdraft "food waste app for hostels"     Start with an idea
 
 ${bold('Commands')}
   tour              Take the one-minute tour. Free
@@ -243,7 +243,7 @@ async function setUp(dir, spec, picks, flags) {
   if (flags.json) return say(JSON.stringify({ spec, crew: crew.map((r) => ({ id: r.id, skills: r.skills.map((s) => s.id) })), written }, null, 2));
   showCrew(crew, picks);
   say(`\n${green(`Wrote ${written.length} files`)} to ${target}`);
-  say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}, or run ${bold('npx crewdraft')} for the control room`);
+  say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}, or run ${bold('crewdraft')} for the control room`);
 }
 
 async function ideaCommand(command, idea, flags) {

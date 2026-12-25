@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not published yet)
+## 0.2.0
 
 - Codex: run the whole crew or single agents on it, with its own sandbox and approvals
 - Choose the harness and the model for each agent. A new one gets a handover
@@ -11,8 +11,9 @@
 - Send a message while an agent works
 - A sound and the window title when someone needs you
 - A calmer control room, with mouse support
+- A full guide in the README
 
-## 0.1.0 (not published yet)
+## 0.1.0
 
 First version.
 

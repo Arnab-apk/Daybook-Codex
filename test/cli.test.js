@@ -17,7 +17,7 @@ function hubWith(t, files) {
 }
 
 test('help, version and mistakes', async () => {
-  assert.match((await cli(['--help'])).out, /npx crewdraft "food waste app/);
+  assert.match((await cli(['--help'])).out, /crewdraft "food waste app/);
   assert.match((await cli([])).out, /Usage/);
   assert.equal((await cli(['-v'])).out.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version);
   for (const [args, message] of [

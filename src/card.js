@@ -47,7 +47,7 @@ export function parseCard(text) {
   } catch {
     throw new CardError('This is not a crew card. It is not valid JSON.');
   }
-  if (raw?.crewdraft !== VERSION) throw new CardError(raw?.crewdraft ? 'This card is from a newer CrewDraft. Update with: npx crewdraft@latest' : 'This is not a crew card.');
+  if (raw?.crewdraft !== VERSION) throw new CardError(raw?.crewdraft ? 'This card is from a newer CrewDraft. Update CrewDraft and try again' : 'This is not a crew card.');
   if (!Array.isArray(raw.needs) || !Array.isArray(raw.picks) || raw.picks.length > 20) throw new CardError('The card is damaged.');
   const idea = typeof raw.idea === 'string' ? raw.idea.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]|[\u{E0000}-\u{E007F}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   const names = new Set();

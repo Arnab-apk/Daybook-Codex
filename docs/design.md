@@ -4,7 +4,7 @@ Status: second version (Levels 1 to 3, Claude Code and Codex).
 
 ## What it is
 
-`npx crewdraft "your idea"` finds agent skills that fit the idea, makes them
+`crewdraft "your idea"` finds agent skills that fit the idea, makes them
 compete on small tasks, and sets up a crew from the winners. Claude Code or
 Codex runs each agent.
 
