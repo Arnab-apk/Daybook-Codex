@@ -1,0 +1,120 @@
+// Runs the tryouts: for each need, every rival and plain Claude do the same
+// task several times. Emits events so any screen can follow along.
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { AgentError, runClaude } from './agent.js';
+import { savedRuns, saveRun } from './store.js';
+import { copyInto, grade } from './tasks.js';
+import { judge, pickWinner } from './verdict.js';
+
+export const PLAIN = 'plain Claude';
+
+/** One heat per need that has a task and at least one candidate. */
+export function planHeats(slots, tasks) {
+  return slots
+    .map((slot) => {
+      const task = tasks.find((t) => t.need === slot.need);
+      if (!task || !slot.candidates.length) return null;
+      const arms = [{ name: PLAIN, plain: true }, ...slot.candidates.map((c) => ({ name: c.skill.name, id: c.skill.id, sha256: c.files.sha256, files: c.files }))];
+      return { need: slot.need, label: slot.label, task, arms: arms.map((a) => ({ ...a, runs: [] })) };
+    })
+    .filter(Boolean);
+}
+
+export async function writeSkill(files, dir) {
+  for (const file of files) {
+    const target = path.join(dir, file.path);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, file.data);
+  }
+}
+
+async function runOnce({ heat, arm, model, perRun, signal, agent }) {
+  const place = await mkdtemp(path.join(tmpdir(), 'crewdraft-run-'));
+  const cwd = path.join(place, 'work');
+  try {
+    await copyInto(heat.task, 'starter', cwd);
+    let skillFile;
+    if (!arm.plain) {
+      const home = `.claude/skills/${arm.files.name}`;
+      await writeSkill(arm.files.files, path.join(cwd, home));
+      // Claude Code preloads a crew member's skill the same way: the full text,
+      // up front. Kept outside the workspace so the agent cannot edit it.
+      skillFile = path.join(place, 'skill.md');
+      await writeFile(skillFile, `# Skill: ${arm.files.name}\n\nThis skill is loaded for your work. Its other files are in \`${home}/\`. Follow it where it applies.\n\n${arm.files.body}`);
+    }
+    const usage = await agent(heat.task.prompt, { cwd, model, perRun, skillFile, signal });
+    const result = await grade(heat.task, cwd);
+    return { ...usage, score: result.score, passed: result.passed, total: result.total, failed: result.checks.filter((c) => !c.pass).map((c) => c.name) };
+  } finally {
+    await rm(place, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+export function results(heats) {
+  return heats.map((heat) => {
+    const plain = heat.arms.find((a) => a.plain);
+    const rivals = heat.arms.filter((a) => !a.plain).map((arm) => ({ id: arm.id, name: arm.name, sha256: arm.sha256, runs: arm.runs.length, ...judge([{ skill: arm.runs, plain: plain.runs }]) }));
+    return { need: heat.need, label: heat.label, task: heat.task.id, rivals, winner: pickWinner(rivals) };
+  });
+}
+
+/**
+ * Starts a run only if its whole cap still fits in the budget. Rounds are
+ * interleaved, so stopping early leaves every side with a similar count.
+ */
+export async function runHeats(heats, { rounds = 5, budget = 5, perRun = 0.5, parallel = 3, model, signal, onEvent = () => {}, agent = runClaude } = {}) {
+  let saved = 0;
+  for (const heat of heats) {
+    for (const arm of heat.arms) {
+      arm.runs = (await savedRuns({ ...arm, task: heat.task, model })).slice(-rounds);
+      saved += arm.runs.length;
+    }
+  }
+  const jobs = [];
+  for (let round = 0; round < rounds; round++) for (const heat of heats) for (const arm of heat.arms) if (arm.runs.length <= round) jobs.push({ heat, arm, round });
+  const total = jobs.length;
+  onEvent({ type: 'plan', total, saved });
+
+  let spent = 0;
+  let done = 0;
+  let stopped = null;
+  const active = new Set();
+  const limits = () => (signal?.aborted ? 'cancelled' : spent + (active.size + 1) * perRun > budget + 1e-9 ? 'budget' : null);
+
+  while (jobs.length || active.size) {
+    while (jobs.length && active.size < parallel && !stopped) {
+      const limit = limits();
+      if (limit === 'budget' && active.size) break; // A cheap finish may free up room.
+      if (limit) {
+        stopped = { why: limit };
+        break;
+      }
+      const job = jobs.shift();
+      const { heat, arm } = job;
+      onEvent({ type: 'start', heat, arm, round: job.round });
+      const work = runOnce({ heat, arm, model, perRun, signal, agent })
+        .then(async (run) => {
+          spent += run.cost;
+          arm.runs.push(run);
+          done++;
+          await saveRun({ ...arm, task: heat.task, model }, run);
+          onEvent({ type: 'done', heat, arm, run, spent, done, total });
+        })
+        .catch((error) => {
+          onEvent({ type: 'failed', heat, arm, message: error.message });
+          // A sign-in problem or a rate limit will hit every run. Stop, keep
+          // what is finished, and the next try picks up from here.
+          if (!(error instanceof AgentError)) stopped ??= { why: 'error', message: error.stack };
+          else stopped ??= signal?.aborted ? { why: 'cancelled' } : { why: 'agent', message: error.message };
+        })
+        .finally(() => active.delete(work));
+      active.add(work);
+    }
+    if (!active.size) break;
+    await Promise.race(active);
+  }
+  onEvent({ type: 'end', stopped, spent, done, total });
+  return { results: results(heats), spent, done, total, saved, stopped };
+}
