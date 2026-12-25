@@ -14,7 +14,7 @@
   "keywords": ["claude-code", "codex", "agent-skills", "skill-evaluation", "benchmark", "coding-agents", "multi-agent", "token-usage", "prompt-caching", "cli", "tui"],
   "author": "Debaditya Majumder (https://github.com/devspideyy)",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/Arnab-apk/Daybook-Codex.git" },
-  "bugs": "https://github.com/Arnab-apk/Daybook-Codex/issues",
-  "homepage": "https://github.com/Arnab-apk/Daybook-Codex#readme"
+  "repository": { "type": "git", "url": "git+https://github.com/Arnab-apk/crewdraft.git" },
+  "bugs": "https://github.com/Arnab-apk/crewdraft/issues",
+  "homepage": "https://github.com/Arnab-apk/crewdraft#readme"
 }

@@ -1,12 +1,12 @@
 # Installs CrewDraft on Windows, and what it needs: Git and Node.js.
 # Anything you already have is left alone.
 #
-#   irm https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Arnab-apk/crewdraft/main/install.ps1 | iex
 #
 # $env:CREWDRAFT_DRY_RUN=1 only shows what it would do.
 & {
   $ErrorActionPreference = 'Stop'
-  $from = if ($env:CREWDRAFT_FROM) { $env:CREWDRAFT_FROM } else { 'github:Arnab-apk/Daybook-Codex' }
+  $from = if ($env:CREWDRAFT_FROM) { $env:CREWDRAFT_FROM } else { 'github:Arnab-apk/crewdraft' }
   $dry = [bool]$env:CREWDRAFT_DRY_RUN
 
   function Has($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
@@ -60,7 +60,7 @@
     Write-Host 'It helps you install and connect Claude Code or Codex the first time.'
   } catch {
     Write-Host "`n$($_.Exception.Message)" -ForegroundColor Yellow
-    Write-Host 'Nothing else was changed. Help: https://github.com/Arnab-apk/Daybook-Codex/issues'
+    Write-Host 'Nothing else was changed. Help: https://github.com/Arnab-apk/crewdraft/issues'
     # Only for scripts: this must not close a window you typed in.
     if ($env:CI) { exit 1 }
   }

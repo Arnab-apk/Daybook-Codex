@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Arnab-apk/Daybook-Codex'
+    if: github.ref == 'refs/heads/main' && github.repository == 'Arnab-apk/crewdraft'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -42,7 +42,7 @@ jobs:
       - name: Check tooling and package identity
         run: |
           npm --version
-          node -e "const p=require('./package.json');if(p.name !== 'crewdraft' || p.repository.url !== 'git+https://github.com/Arnab-apk/Daybook-Codex.git')process.exit(1)"
+          node -e "const p=require('./package.json');if(p.name !== 'crewdraft' || p.repository.url !== 'git+https://github.com/Arnab-apk/crewdraft.git')process.exit(1)"
       - name: Test the package that will be staged
         run: |
           npm pack --ignore-scripts --json > "$RUNNER_TEMP/manifest.json"

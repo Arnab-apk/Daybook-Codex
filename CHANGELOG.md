@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The repository is now github.com/Arnab-apk/crewdraft. Links to the old name, Daybook-Codex, still lead here
 - Own copies start with your installed `node_modules`, and with those of the last finished task that changed them, so agents need not install again
 - Keep part of your plan free with `l` or `--keep 20`. Below that level no new work starts, and the crew goes on by itself after the reset. With `--switch`, agents may move to the other tool instead of waiting
 - What you ask for while CrewDraft still looks up what is left starts as soon as it knows

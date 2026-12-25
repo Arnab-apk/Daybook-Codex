@@ -1,8 +1,8 @@
 # Contributing
 
 ```bash
-git clone https://github.com/Arnab-apk/Daybook-Codex
-cd Daybook-Codex
+git clone https://github.com/Arnab-apk/crewdraft
+cd crewdraft
 npm test              # no install step, there are no dependencies
 node bin/crewdraft.js
 ```

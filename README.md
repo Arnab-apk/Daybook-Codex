@@ -3,15 +3,15 @@
 <p align="center"><strong>Test a coding skill before you give it a place on your team.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Arnab-apk/Daybook-Codex/actions/workflows/test.yml"><img alt="Cross-platform tests" src="https://github.com/Arnab-apk/Daybook-Codex/actions/workflows/test.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Arnab-apk/crewdraft/actions/workflows/test.yml"><img alt="Cross-platform tests" src="https://github.com/Arnab-apk/crewdraft/actions/workflows/test.yml/badge.svg?branch=main"></a>
   <a href="https://www.npmjs.com/package/crewdraft"><img alt="CrewDraft on npm" src="https://img.shields.io/badge/npm-crewdraft-CB3837?logo=npm"></a>
   <a href="https://nodejs.org/"><img alt="Requires Node.js 22.13 or newer" src="https://img.shields.io/badge/Node.js-%E2%89%A522.13-417E38?logo=nodedotjs"></a>
-  <a href="https://github.com/Arnab-apk/Daybook-Codex/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-465469"></a>
+  <a href="https://github.com/Arnab-apk/crewdraft/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-465469"></a>
 </p>
 
 Give Claude Code or Codex the same task with and without a skill. CrewDraft compares the checks each run passes and what it costs. Then you can assign the selected skills to **Claude Code or Codex** agents, review changes and track token usage in one terminal.
 
-<p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Arnab-apk/crewdraft/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/demo.gif" width="858" alt="CrewDraft demo showing a crew planning work, asking for approval and finishing tasks"></p>
 
 <p align="center"><a href="#what-it-does">Features</a> · <a href="#install">Install</a> · <a href="#your-first-crew">First crew</a> · <a href="#the-control-room">Controls</a> · <a href="#see-token-usage">Token usage</a> · <a href="#all-options">CLI options</a> · <a href="#money">Costs</a> · <a href="#safety">Safety</a></p>
 
@@ -53,7 +53,7 @@ Run `crewdraft` to open the app or `crewdraft tour` to repeat the demo. Update w
 This has the newest features. They are tested, but not released yet.
 
 ```bash
-npm install -g github:Arnab-apk/Daybook-Codex
+npm install -g github:Arnab-apk/crewdraft
 ```
 
 </details>
@@ -64,16 +64,16 @@ npm install -g github:Arnab-apk/Daybook-Codex
 **Windows PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Arnab-apk/crewdraft/main/install.ps1 | iex
 ```
 
 **macOS and Linux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Arnab-apk/crewdraft/main/install.sh | sh
 ```
 
-Review the [PowerShell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.ps1) or [shell installer](https://github.com/Arnab-apk/Daybook-Codex/blob/main/install.sh) before running it.
+Review the [PowerShell installer](https://github.com/Arnab-apk/crewdraft/blob/main/install.ps1) or [shell installer](https://github.com/Arnab-apk/crewdraft/blob/main/install.sh) before running it.
 
 </details>
 
@@ -91,7 +91,7 @@ The results group suggested skills by job, including screens, APIs and databases
 crewdraft tryout "food waste tracker for my hostel" --only ui --rounds 5
 ```
 
-In the [meal booking task](https://github.com/Arnab-apk/Daybook-Codex/tree/main/tasks/booking-form), each run builds a lunch form. The checker looks for five fields, a mobile email keyboard and a limit of one to five plates. A cheaper skill that misses a check can lose its place. Cost breaks a tie only when the observed scores match on every task.
+In the [meal booking task](https://github.com/Arnab-apk/crewdraft/tree/main/tasks/booking-form), each run builds a lunch form. The checker looks for five fields, a mobile email keyboard and a limit of one to five plates. A cheaper skill that misses a check can lose its place. Cost breaks a tie only when the observed scores match on every task.
 
 | What you want to do | What you need |
 | --- | --- |
@@ -128,7 +128,7 @@ That is all. The line at the bottom always tells you the next step. Press `q` to
 
 ## The control room
 
-<img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/control-room.png" alt="The control room: agents, tasks and usage on the left, one agent in full on the right, and a question at the bottom">
+<img src="https://raw.githubusercontent.com/Arnab-apk/crewdraft/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/control-room.png" alt="The control room: agents, tasks and usage on the left, one agent in full on the right, and a question at the bottom">
 
 On the left: your agents, the tasks, and how much of your plans is left. On the right: what the chosen agent is doing. A `?` means someone needs you.
 
@@ -168,7 +168,7 @@ The mouse works too: click an agent, a task or a key, and scroll to read back. H
 
 Press `x` in the control room. Pick the tool with `Tab` and the model with `↑` `↓`. `Enter` changes this agent, `A` changes everyone. You can mix them, such as Frontend on Claude and Backend on Codex.
 
-<img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/choose.png" alt="Choosing who runs an agent: both tools with their plan, what is left of each limit, and the models">
+<img src="https://raw.githubusercontent.com/Arnab-apk/crewdraft/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/choose.png" alt="Choosing who runs an agent: both tools with their plan, what is left of each limit, and the models">
 
 For a crew you already have: `crewdraft open --agent codex`.
 
@@ -196,7 +196,7 @@ Press `l` and choose how much with `+` and `-`, or start with `crewdraft open --
 
 Press `v`. Choose a file with `↑` `↓` and go to older changes with `←`. `u` takes the whole change back and puts the task on the list again. Press `u` on an undone change to bring it back. Your own git history is never touched.
 
-<img src="https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/changes.png" alt="The changes screen: files an agent changed, with the lines it added and removed">
+<img src="https://raw.githubusercontent.com/Arnab-apk/crewdraft/bb0e0506a94ba3c90710aab893f2ddc419bd7c05/docs/changes.png" alt="The changes screen: files an agent changed, with the lines it added and removed">
 
 ### Make sure a task really works
 
@@ -371,7 +371,7 @@ Sessions, results and undo history stay on your computer, in `.cache/crewdraft` 
 | Strange symbols or a broken layout | On Windows, use Windows Terminal. `--plain` works everywhere |
 | Your Claude Code is too old | Run `claude update` |
 
-Still stuck? [Open an issue](https://github.com/Arnab-apk/Daybook-Codex/issues) and say what you did and what you saw.
+Still stuck? [Open an issue](https://github.com/Arnab-apk/crewdraft/issues) and say what you did and what you saw.
 
 ## How far to trust the results
 
@@ -413,6 +413,6 @@ No scanner catches everything. Read what you install.
 
 ## Help out
 
-Contribute a skill or tryout task using the [contributor guide](https://github.com/Arnab-apk/Daybook-Codex/blob/main/CONTRIBUTING.md). Read the [design notes](https://github.com/Arnab-apk/Daybook-Codex/blob/main/docs/design.md) or [report an issue](https://github.com/Arnab-apk/Daybook-Codex/issues).
+Contribute a skill or tryout task using the [contributor guide](https://github.com/Arnab-apk/crewdraft/blob/main/CONTRIBUTING.md). Read the [design notes](https://github.com/Arnab-apk/crewdraft/blob/main/docs/design.md) or [report an issue](https://github.com/Arnab-apk/crewdraft/issues).
 
-[Changelog](https://github.com/Arnab-apk/Daybook-Codex/blob/main/CHANGELOG.md) · [MIT license](https://github.com/Arnab-apk/Daybook-Codex/blob/main/LICENSE)
+[Changelog](https://github.com/Arnab-apk/crewdraft/blob/main/CHANGELOG.md) · [MIT license](https://github.com/Arnab-apk/crewdraft/blob/main/LICENSE)

@@ -2,12 +2,12 @@
 # Installs CrewDraft on macOS and Linux, and what it needs: Git and Node.js.
 # Anything you already have is left alone.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Arnab-apk/Daybook-Codex/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Arnab-apk/crewdraft/main/install.sh | sh
 #
 # CREWDRAFT_DRY_RUN=1 only shows what it would do.
 set -eu
 
-FROM=${CREWDRAFT_FROM:-github:Arnab-apk/Daybook-Codex}
+FROM=${CREWDRAFT_FROM:-github:Arnab-apk/crewdraft}
 NVM=v0.42.0
 
 say() { printf '%s\n' "$*"; }
@@ -102,7 +102,7 @@ main() {
   [ -z "${CREWDRAFT_DRY_RUN:-}" ] || return 0
 
   BIN=${PREFIX:-$(npm prefix -g)}/bin
-  VERSION=$("$BIN/crewdraft" --version) || fail "CrewDraft was installed but does not start. Please report it: https://github.com/Arnab-apk/Daybook-Codex/issues"
+  VERSION=$("$BIN/crewdraft" --version) || fail "CrewDraft was installed but does not start. Please report it: https://github.com/Arnab-apk/crewdraft/issues"
   say ""
   say "CrewDraft $VERSION is ready."
   if [ -n "$NEW_NODE" ]; then say "Open a new terminal, then type: crewdraft"
