@@ -4,6 +4,7 @@ import { C } from './colour.js';
 import { Confetti } from './art.js';
 
 const FRAME = 1000 / 15;
+export const HASTY = 400;
 
 export class App {
   constructor(term, { calm = false } = {}) {
@@ -19,7 +20,7 @@ export class App {
   /** Shows a view on top and resolves when it closes, with what it returned. */
   open(view) {
     return new Promise((resolve) => {
-      Object.assign(view, { app: this, close: (value) => {
+      Object.assign(view, { app: this, since: performance.now(), close: (value) => {
         const i = this.views.indexOf(view);
         if (i < 0) return;
         this.views.splice(i, 1);
@@ -36,7 +37,9 @@ export class App {
   key(key) {
     // Always works, whatever a view does with its keys.
     if (key.name === 'ctrl-c') return this.interrupt();
-    this.view?.key?.(key);
+    // A second tap on Enter must not answer a question you have not read.
+    const hasty = this.view?.careful && ['enter', 'y'].includes(key.name) && performance.now() - this.view.since < HASTY;
+    if (!hasty) this.view?.key?.(key);
     this.redraw();
   }
 

@@ -302,7 +302,8 @@ async function useCommand(from, flags) {
     if (!isInteractive()) throw new UsageError('Add --yes to set up this crew.');
     if (!(await confirm('\nSet up this crew? Its results were measured by whoever made the card.', false))) return say('Nothing was written.');
   }
-  return setUp(flags.dir, card.spec, card.picks, { ...flags, model: card.model });
+  // Their idea is not yours, and their words should not steer your agents.
+  return setUp(flags.dir, { ...card.spec, idea: 'New project', name: 'new-project' }, card.picks, { ...flags, model: card.model });
 }
 
 async function checkCommand(flags) {

@@ -84,6 +84,7 @@ export async function openCard(from, { fetcher = fetch } = {}) {
       throw new CardError(`Could not open ${url}: ${e.cause?.code ?? e.message}`);
     });
     if (!res.ok) throw new CardError(res.status === 404 ? `No crew card at ${url}` : `Could not open ${url} (${res.status})`);
+    if (Number(res.headers?.get('content-length')) > MAX_CARD) throw new CardError('The card is too large.');
     return parseCard(await res.text());
   }
   if (/^http:/.test(from)) throw new CardError('Use an https link.');

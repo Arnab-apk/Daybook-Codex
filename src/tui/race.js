@@ -10,6 +10,8 @@ const STAMP = { drafted: [' DRAFTED ', C.pitch], benched: [' BENCHED ', C.amber]
 const kitId = (i) => (i ? `rival${i}` : 'plain');
 
 export class Race {
+  careful = true; // Enter spends money here.
+
   /** run({ budget, signal, onEvent }) starts the heats and resolves with the outcome. */
   constructor({ heats, rounds, budget, perRun, model, run }) {
     Object.assign(this, { heats, rounds, budget, perRun, model, run, phase: 'ask', at: 0, spent: 0, done: 0, total: 0, saved: 0, outcome: null, notice: '', live: new Map(), stamped: 0 });

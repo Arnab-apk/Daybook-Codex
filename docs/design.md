@@ -83,7 +83,14 @@ not make the team.** Every preloaded skill costs context on every run.
   some well-known official skills as "do not install", so for catalog skills
   its verdict is shown as a warning. For skills added with `--source` it blocks.
 - Crew cards come from strangers. They can only name GitHub repos, commits,
-  hashes and known roles. No free text from a card reaches an agent.
+  hashes and known roles. No text from a card reaches an agent, not even the
+  idea it was made for.
+- What this computer remembers about a crew (limit, sessions, trust) is kept in
+  the user's cache folder. A file in the project could have been planted.
+- Claude Code skips its trust question when another program starts it, so
+  CrewDraft asks before opening a crew that was not set up here.
+- `y` allows exactly the text on the screen. Commands that do not fit, or whose
+  rule could match more than what is shown, must be answered in the session.
 
 ### Budget
 

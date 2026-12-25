@@ -1,14 +1,17 @@
 // One turn of one crew member: starts Claude Code, follows its event stream
 // and says what it is doing, what it cost and whether it needs a person.
 import path from 'node:path';
-import { explain, startClaude } from '../tryout/agent.js';
+import { explain, startClaude, stopProgram } from '../tryout/agent.js';
 
 export const PERMISSIONS = ['auto', 'acceptEdits', 'manual'];
+
+/** Session ids go on a command line, so nothing that looks like an option. */
+export const isSession = (id) => typeof id === 'string' && /^[A-Za-z0-9][\w-]{0,99}$/.test(id);
 
 export function turnArgs({ role, session, perRun, model, permission = 'auto', allow = [] }) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permission, '--permission-prompts', 'none', '--max-budget-usd', String(perRun)];
   if (role) args.push('--agent', `crew-${role}`); // The lead is a plain session.
-  if (session) args.push('--resume', session);
+  if (isSession(session)) args.push('--resume', session);
   if (model) args.push('--model', model);
   for (const rule of allow) args.push('--allowedTools', rule);
   return args;
@@ -96,7 +99,7 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
       } catch {
         return;
       }
-      if (e.session_id) session = e.session_id;
+      if (isSession(e.session_id)) session = e.session_id;
       // Messages with a parent belong to a helper the agent started itself.
       if (e.type === 'assistant' && !e.parent_tool_use_id) {
         for (const block of e.message?.content ?? []) {
@@ -122,8 +125,8 @@ export function runTurn(prompt, { cwd, signal, onEvent = () => {}, ...options })
     // Ask nicely first. Claude Code then stops the commands it started.
     let force;
     const stop = () => {
-      child.kill('SIGTERM');
-      force = setTimeout(() => child.kill('SIGKILL'), 5000);
+      stopProgram(child);
+      force = setTimeout(() => stopProgram(child, 'SIGKILL'), 5000);
       force.unref();
     };
     if (signal?.aborted) stop();

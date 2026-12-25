@@ -2,12 +2,13 @@
 // Knows nothing about screens. The control room draws whatever this says.
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseFrontmatter } from '../skills.js';
 import { ROLES } from '../draft.js';
 import { parseBoard, ready, setStatus } from './board.js';
-import { runTurn } from './run.js';
+import { readRecord, updateRecord } from './record.js';
+import { isSession, runTurn } from './run.js';
 
 const FEED_LIMIT = 400;
 const PARALLEL = 3;
@@ -48,10 +49,6 @@ export class Engine extends EventEmitter {
     return path.join(this.dir, 'crew/tasks.md');
   }
 
-  get stateFile() {
-    return path.join(this.dir, '.crewdraft/state.json');
-  }
-
   static hasCrew(dir) {
     return existsSync(path.join(dir, 'crew/tasks.md')) && existsSync(path.join(dir, '.claude/agents'));
   }
@@ -72,15 +69,19 @@ export class Engine extends EventEmitter {
     members.sort((a, b) => (order.indexOf(a.id) + 1 || 99) - (order.indexOf(b.id) + 1 || 99));
     this.agents = [{ id: LEAD, title: 'Lead', skills: [] }, ...members].map((a) => ({ ...a, status: 'idle', task: null, session: null, sessionCost: 0, cost: 0, turns: 0, now: '', feed: [], ask: null, allow: [], startedAt: 0 }));
 
-    const saved = await readFile(this.stateFile, 'utf8').then(JSON.parse).catch(() => null);
-    this.spent = Number(saved?.spent) || 0;
+    const { crew: saved } = await readRecord(this.dir);
+    this.spent = Math.max(0, Number(saved?.spent) || 0);
     if (Number(saved?.budget) > 0) this.budget = saved.budget;
     for (const agent of this.agents) {
       const old = saved?.agents?.[agent.id];
       if (!old) continue;
-      for (const key of ['session', 'sessionCost', 'cost', 'turns', 'task', 'ask']) if (old[key] !== undefined) agent[key] = old[key];
+      for (const key of ['sessionCost', 'cost', 'turns', 'task', 'ask']) if (old[key] !== undefined) agent[key] = old[key];
+      agent.session = isSession(old.session) ? old.session : null;
       agent.feed = Array.isArray(old.feed) ? old.feed : [];
-      if (agent.ask) agent.status = 'waiting';
+      if (!agent.ask) continue;
+      agent.status = 'waiting';
+      // An old request is not approved from memory. The agent asks again.
+      if (agent.ask.kind === 'permission') agent.ask = { kind: 'stopped', text: `Last time it wanted your OK, and it will ask again: ${agent.ask.text}` };
     }
     this.readBoard();
     // Left over from a run that was closed half way.
@@ -208,6 +209,7 @@ export class Engine extends EventEmitter {
     }
     this.log(agent, kind === 'failed' ? 'failed' : 'ask', text || kind);
     this.askedAt = Date.now();
+    agent.askedAt = this.askedAt;
     agent.status = 'waiting';
     agent.ask = { kind, text, ...(rules && { rules }) };
     if (agent.task) this.mark(agent.task, 'stuck');
@@ -356,16 +358,7 @@ export class Engine extends EventEmitter {
 
   save() {
     const agents = Object.fromEntries(this.agents.map((a) => [a.id, { session: a.session, sessionCost: a.sessionCost, cost: a.cost, turns: a.turns, task: a.task, ask: a.ask, feed: a.feed.slice(-60) }]));
-    const text = JSON.stringify({ spent: this.spent, budget: this.budget, agents });
-    this.saving = (this.saving ?? Promise.resolve()).then(async () => {
-      const dir = path.dirname(this.stateFile);
-      await mkdir(dir, { recursive: true });
-      // Session notes are personal, so keep the folder out of git.
-      await writeFile(path.join(dir, '.gitignore'), '*\n');
-      await writeFile(`${this.stateFile}.tmp`, text);
-      await rename(`${this.stateFile}.tmp`, this.stateFile);
-    });
-    return this.saving.catch(() => {});
+    return updateRecord(this.dir, { crew: { spent: this.spent, budget: this.budget, agents } }).catch(() => {});
   }
 
   /** Stops everyone and waits, so nothing keeps spending after the app closes. */

@@ -7,6 +7,8 @@ import { C, kitFor } from './colour.js';
 import { Input } from './input.js';
 
 export class Signing {
+  careful = true;
+
   /** write(folder, force) sets up the crew. It throws to explain what is in the way. */
   constructor({ crew, picks, folder, write }) {
     Object.assign(this, { crew, picks, write, input: new Input({ value: folder, max: 400 }), problem: null, busy: false });

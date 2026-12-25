@@ -2,7 +2,7 @@
 // can do about it.
 import { startSession } from '../crew/session.js';
 import { LEAD } from '../crew/engine.js';
-import { drawKeys } from './app.js';
+import { drawKeys, HASTY } from './app.js';
 import { drawBar, drawCrowd, drawGround, drawPlayer, ease, spin, SPRITE } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
 import { C, kitFor, mix } from './colour.js';
@@ -125,6 +125,7 @@ export class Room {
       case 'm': agent.status === 'working' ? engine.say(`${agent.title} is busy. Press s to stop it first.`) : this.ask('message'); break;
       case 'y':
         if (!agent.ask) engine.say(`${agent.title} is not waiting for anything.`);
+        else if (Date.now() - (agent.askedAt ?? 0) < HASTY) engine.say('That just came in. Read it, then press y again.');
         else if (!this.readable) engine.say('Make the window bigger to read all of it first.');
         else engine.approve(agent.id);
         break;

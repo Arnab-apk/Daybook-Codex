@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CARD_FILE, cardSkills, makeCard, openCard } from './card.js';
+import { activeFiles, trust } from './crew/record.js';
 import { ConflictError, crewFiles, planCrew, writeCrew } from './draft.js';
 import { checkSkill } from './safety.js';
 
@@ -27,6 +28,7 @@ export function buildPicks(slots, heatResults = []) {
 
 /** Writes the crew and its card. Returns what was written. */
 export async function draftCrew(dir, spec, picks, { force = false, model = null } = {}) {
+  const active = activeFiles(dir); // Before we add anything.
   const crew = planCrew(spec, picks);
   const files = crewFiles(spec, crew, picks.filter((p) => p.skill).map((p) => p.files));
   const card = Buffer.from(`${JSON.stringify(makeCard(spec, picks, { model }), null, 2)}\n`);
@@ -34,6 +36,8 @@ export async function draftCrew(dir, spec, picks, { force = false, model = null 
   if (existsSync(cardPath) && !force && !(await readFile(cardPath)).equals(card)) throw new ConflictError([CARD_FILE]);
   const written = await writeCrew(dir, files, { force });
   await writeFile(cardPath, card);
+  // A folder that already had hooks or servers in it gets a question first.
+  if (!active.length) await trust(dir);
   return { crew, written: [...written, CARD_FILE] };
 }
 

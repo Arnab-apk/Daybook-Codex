@@ -16,6 +16,7 @@ import { Scouting } from '../src/tui/scouting.js';
 import { Signing } from '../src/tui/signing.js';
 import { readKeys } from '../src/tui/term.js';
 import { practiceTurn, runTour, Welcome } from '../src/tui/tour.js';
+import { Trust } from '../src/tui/trust.js';
 import { fakeTerminal, openApp } from './helpers/screen.js';
 
 const names = (text) => readKeys(text).keys.map((k) => k.name);
@@ -125,6 +126,7 @@ test('lending the terminal gives it back even when the program fails', async () 
 
 async function practice(t, options = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'crewdraft-tui-'));
+  process.env.CREWDRAFT_CACHE = path.join(dir, 'cache');
   const spec = buildSpec('meals for hostels');
   await writeCrew(dir, crewFiles(spec, planCrew(spec, []), []));
   const engine = await new Engine(dir, { budget: 5, perTurn: 0.5, turn: practiceTurn(dir, 0), ...options }).load();
@@ -206,6 +208,8 @@ test('tryouts: nothing starts without a yes, and the limit can change first', as
   };
   const done = app.open(new Race({ heats, rounds: 5, budget: 5, perRun: 0.5, model: 'sonnet', run }));
   await until('Ready for tryouts?');
+  type('\r\r'); // A double tap from the screen before.
+  await new Promise((r) => setTimeout(r, 450));
   assert.deepEqual(started, []);
   type('++-');
   await until('$6.00');
@@ -223,6 +227,7 @@ test('tryouts: a sign-in problem is explained and can be continued', async (t) =
   const run = async () => ({ results: [], spent: 0, stopped: n++ ? null : { why: 'agent', message: 'Not signed in' } });
   app.open(new Race({ heats: [heat(1)], rounds: 5, budget: 5, perRun: 0.5, model: 'sonnet', run }));
   await until('Ready');
+  await new Promise((r) => setTimeout(r, 450));
   type('\r');
   await until('Stopped: Not signed in. Fix it, then press r.');
   type('r');
@@ -239,6 +244,7 @@ test('signing: files in the way are named, and replaced only when you say so', a
   const crew = planCrew(buildSpec('bus times app'), []);
   const done = app.open(new Signing({ crew, picks: [], folder: '/tmp/bus', write }));
   await until('Where should I set it up?');
+  await new Promise((r) => setTimeout(r, 450));
   type('es\r');
   await until('.claude/x.md');
   type('\x06');
@@ -259,6 +265,7 @@ test('the control room: plan, run, answer, approve, finish', async (t) => {
   await until('Frontend needs you. Press Space to go there.');
   type(' ');
   await until('Frontend has a question');
+  await new Promise((r) => setTimeout(r, 450));
   type('y');
   await until('Press m to answer');
   type('m');
@@ -267,6 +274,9 @@ test('the control room: plan, run, answer, approve, finish', async (t) => {
   await until('Shipper needs you');
   type(' ');
   await until('runs vercel deploy --prod');
+  type('y');
+  await until('That just came in');
+  await new Promise((r) => setTimeout(r, 450));
   type('y');
   await until('Every task is done.');
   assert.match(screen(), /Tasks 4\/4/);
@@ -313,6 +323,7 @@ test('the tour can be finished by following it', async (t) => {
   const tour = runTour(app, { pace: 0.02 });
   for (const [see, press] of [['This is your crew', '\x1b[C'], ['The lead plans the work', 'p'], ['What must the first', '\r'], ['There is the plan', 'a'], ['A hand is up!', 'm'], ['Say something to Frontend', 'blue\r'], ['Shipper wants to run a command', 'y'], ['That is all of it!', '\r']]) {
     await until(see);
+    if (press === 'y') await new Promise((r) => setTimeout(r, 450));
     type(press);
   }
   assert.equal(await tour, 'finished');
@@ -325,6 +336,18 @@ test('the tour can be left at any point', async (t) => {
   type('p\r');
   type('\x1b');
   assert.equal(await tour, 'skipped');
+});
+
+test('a crew from someone else opens only after a clear yes', async (t) => {
+  const { app, type, until } = openApp(t);
+  for (const [press, answer] of [['\r', false], ['n', false], ['y', true]]) {
+    const asked = app.open(new Trust(tmpdir()));
+    await until('Do you trust this crew?');
+    type('y'); // Too fast to have read it.
+    await new Promise((r) => setTimeout(r, 450));
+    type(press);
+    assert.equal(await asked, answer);
+  }
 });
 
 test('Ctrl+C always gets you out', async (t) => {
