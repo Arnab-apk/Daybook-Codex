@@ -3,6 +3,12 @@
 ## 0.6.0
 
 - The crew can have a natural voice. `crewdraft voice` or `/natural` downloads it once (153 MB, after you say yes). It is the same voice on every computer and on crewdraft.dev, it runs on your computer, and nothing the crew says is sent anywhere. Without it, agents use your computer's own voice as before
+- Hackathon mode: `crewdraft hackathon "your idea" --deadline 6h`, or `h` in the control room. The lead plans the thinnest version that shows your idea and marks the rest as extras. A countdown shows what time is left
+- When time runs out, extras that nobody started are left out, the last ones first. You see which ones and why, and `Space` brings them back. What the demo needs is never left out by itself, and nothing that runs is stopped. A task that an agent takes off the list shows up there too
+- After three finished tasks it knows how long one usually takes here, and says if the rest still fits. It counts with the time until a plan resets
+- At the end you get `crew/demo.md`: a 3-minute script, what is real and what is not, a plan B and judge questions. The lead writes it in one turn. If your plan or limit is used up, CrewDraft makes a simple one without a model. `p` practises the questions with you, free
+- `[-]` in `crew/tasks.md` means left out, and `(extra)` means that the demo works without it
+- Your permissions, spending limit, checks and undo work as before
 
 ## 0.5.0
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { HARNESSES } from '../harness/index.js';
 import { drawKeys } from './app.js';
 import { drawGround, drawPlayer, SPRITE } from './art.js';
-import { wrap } from './canvas.js';
+import { textWidth, wrap } from './canvas.js';
 import { C, kitFor, wear } from './colour.js';
 import { Input } from './input.js';
 
@@ -62,14 +62,16 @@ export class Signing {
       y += 6;
     }
     const bottom = H - 9;
+    // Names can be longer than Frontend, like Food Screens.
+    const from = Math.max(12, ...this.crew.map((r) => textWidth(r.title) + 3));
     for (const role of this.crew) {
       if (y >= bottom) break;
       canvas.text(1, y, role.title, { fg: kitFor(role.id).shirt, bold: true });
-      if (!role.skills.length) canvas.text(12, y++, 'no extra skill needed', { fg: C.grey });
+      if (!role.skills.length) canvas.text(from, y++, 'no extra skill needed', { fg: C.grey });
       for (const skill of role.skills) {
         if (y >= bottom) break;
         const pick = this.picks.find((p) => p.skill?.name === skill.name);
-        const x = canvas.text(12, y, skill.name, { fg: C.chalk }, 34);
+        const x = canvas.text(from, y, skill.name, { fg: C.chalk }, 34);
         const tested = pick.verdict !== 'untested';
         canvas.text(Math.max(x + 2, 46), y, tested ? pick.reason : 'not tested, best match', { fg: tested ? C.pitch : C.grey });
         y++;

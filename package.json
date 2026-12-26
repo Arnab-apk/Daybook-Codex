@@ -1,6 +1,6 @@
 {
   "name": "crewdraft",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Benchmark coding skills against plain Claude Code, run a crew of agents on Claude Code, Codex or OpenCode in one terminal, and track token usage and cache hits.",
   "type": "module",
   "bin": { "crewdraft": "bin/crewdraft.js" },

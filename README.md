@@ -23,6 +23,7 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
 | **Runs a crew** | Agents work through one task list, each with the skills that won |
+| [**Hackathon mode**](#build-it-before-a-hackathon-deadline) (0.6.0) | Set a deadline. Extras go first when time runs out, and you get a demo script and judge questions |
 | [**Tests your app**](#test-the-app-in-a-real-browser) (0.5.0) | Opens it in a real browser, uses it like a person who tries everything, and turns what is broken into tasks. No tokens |
 | [**Skill duels**](#let-two-skills-compete-on-a-real-task) (0.5.0) | Two agents build the same task with different skills, and the better work stays |
 | [**Matches skills to your plan**](#get-better-skills-before-the-work-starts) (0.4.0) | When the plan is ready, it looks for skills that fit those tasks, for new ones online and for newer versions of yours |
@@ -158,6 +159,7 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `o` | Open its full session in its own tool, then come back |
 | **Look closer** | |
 | `b` | Test the app in a real browser, and make tasks from what is broken |
+| `h` | Hackathon: set a deadline, see what was left out, get the demo ready |
 | `d` | Skill duel: two skills build the chosen task, and the better work stays |
 | `w` | Rank the skills live, change who has which, and find new ones |
 | `t` | See fresh input, cache reads and writes, output and cache hit rates |
@@ -307,6 +309,29 @@ Press `k` in the control room and choose what must pass, such as `npm test`. Or 
 Checks run on your computer, outside the agent's sandbox. So nothing is chosen for you: you see what a script runs before you choose it, and if an agent changes that script, CrewDraft asks you first. A project or a crew card cannot add a check. Checks do not get keys or tokens from your environment. If your tests need one, keep it in a `.env` file.
 
 Choose checks once the project has some tests. A passing check is evidence, not proof: it is as good as the tests are, and agents write those too.
+
+### Build it before a hackathon deadline
+
+```bash
+crewdraft hackathon "food waste app for hostels" --deadline 6h
+```
+
+The deadline can also be a time, like `18:30` or `"tomorrow 9am"`. For a crew you already have, press `h` in the control room or type `/hackathon 6h`.
+
+1. **Say what the demo must show.** The lead plans the thinnest version that does that, and marks everything else as an extra. Press `h` to see both lists. `e` moves a task from one to the other.
+2. **Press `a`.** Musts are built first. The countdown is at the top.
+3. **When time runs out, extras are left out**, the last ones first, and only those that nobody started. You see which ones and why, and `Space` brings them back. What the demo needs stays, and if that does not fit, CrewDraft tells you and you choose.
+4. **Near the end nothing new starts by itself**, and the lead writes `crew/demo.md`: a 3-minute script, what is real and what is not, a plan B, and 10 questions judges may ask. In `h`, `o` opens it and `p` asks you the questions.
+
+Good to know:
+
+- **Your rules stay the same.** Agents ask before risky steps, stop at your limit, and you can undo everything, also in the last minute. So stay close: when an agent waits for you, the clock does not. CrewDraft calls you again after 5 minutes.
+- **The crew works only while CrewDraft is open** and the computer is awake. When you come back, it says how long nobody worked.
+- **Your plan can run out.** CrewDraft says if it resets before your deadline or after it. `x` moves an agent to another tool.
+- The demo sheet takes one turn of the lead. When there is nothing left for that, you get a simple one from the task list, without a model.
+- Choose how your app starts with `b`. Then it is tested in a real browser as soon as every task is done, before the sheet is written.
+- The forecast starts after three finished tasks. It is a guess from how long those took.
+- Check the rules of your event about AI tools, and say openly what they built.
 
 ### Test the app in a real browser
 
@@ -481,6 +506,7 @@ crewdraft test --start "npm run dev"                        # use the app and fi
 | `--repairs <n>` | How often an agent may fix a failed check by itself, 0 to 3 | 0, or what you chose before |
 | `--keep <percent>` | Keep this much of your 5-hour and weekly limit free, 0 to 90 | 0, or what you chose before |
 | `--switch` | Use the other tool instead of waiting. `--no-switch` stops it | off, or what you chose before |
+| `--deadline <when>` | For `crewdraft hackathon`: how long, like `6h`, or until when, like `18:30` | asks you |
 | `--start <command>` | For `crewdraft test`: how your app starts, like `npm run dev` | asks you |
 | `--url <address>` | For `crewdraft test`: an app that runs already on this computer | |
 | `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
@@ -506,6 +532,7 @@ crewdraft test --start "npm run dev"                        # use the app and fi
 | `crew/spec.md` | What you are building. Change it any time |
 | `crew/tasks.md` | The task list. You can edit it by hand |
 | `crew/decisions.md` | What the agents agreed on |
+| `crew/demo.md` | What to show and say at a hackathon, and what judges may ask |
 | `crew/bugs.md` | What the app test found, once you make tasks from it |
 | `.claude/agents/` | One file per crew member |
 | `.claude/skills/` | The skills. Codex reads the same ones |

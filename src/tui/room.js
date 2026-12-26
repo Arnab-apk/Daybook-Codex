@@ -14,6 +14,9 @@ import { Checks } from './checks.js';
 import { runCommand, suggest } from './commands.js';
 import { C, kitFor, wear } from './colour.js';
 import { DuelScreen } from './duel.js';
+import { DeadlineScreen } from './hackathon.js';
+import { settled } from '../crew/board.js';
+import { span } from '../crew/hackathon.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
 import { League } from './league.js';
@@ -27,6 +30,7 @@ const MARK = {
   doing: ['●', C.amber],
   done: ['✓', C.pitch],
   stuck: ['?', C.coral],
+  cut: ['–', C.mist],
 };
 const FEED = {
   text: ['', C.chalk],
@@ -46,6 +50,14 @@ const clock = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 };
+
+/** `5h 10m`, and seconds when it gets close. */
+const countdown = (ms) => {
+  const s = Math.ceil(ms / 1000);
+  if (s >= 48 * 3600) return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
+  return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+export const PHASE = { plan: ['plan', C.sky], build: ['build', C.pitch], finish: ['finish', C.amber], demo: ['demo', C.coral], over: ['time is up', C.coral] };
 
 /** What the user can answer, for each reason an agent can be waiting. */
 const ANSWERS = {
@@ -87,6 +99,9 @@ export class Room {
       this.app.redraw();
     };
     this.engine.on('change', this.onChange);
+    // Something was left out, or somebody waits for too long.
+    this.onCall = () => this.app.alert?.();
+    for (const name of ['cut', 'nudge']) this.engine.on(name, this.onCall);
     this.watch = setInterval(() => this.engine.refresh(), 1000);
     this.engine.survey();
     this.engine.seek?.();
@@ -97,6 +112,7 @@ export class Room {
     this.app.quiet?.();
     clearInterval(this.watch);
     this.engine.off('change', this.onChange);
+    for (const name of ['cut', 'nudge']) this.engine.off(name, this.onCall);
   }
 
   get agent() {
@@ -118,7 +134,7 @@ export class Room {
   }
 
   ticking() {
-    return this.engine.working.length > 0;
+    return this.engine.working.length > 0 || Boolean(this.engine.event?.active);
   }
 
   celebrate() {
@@ -227,17 +243,24 @@ export class Room {
       case 'k': this.coach ? engine.say('In a real crew this chooses what must pass before a task is done, such as npm test.') : this.app.open(new Checks(engine)); break;
       case 'b': this.coach ? engine.say('In a real crew this tests your app in a real browser, without using tokens.') : this.app.open(new AppTest(engine)); break;
       case 'd': this.coach ? engine.say('In a real crew this lets two skills build the same task, and keeps the better result.') : this.duel(); break;
+      case 'h': this.coach ? engine.say('In a real crew this sets a deadline for a hackathon, and gets your demo ready.') : this.deadline(); break;
       case 'l': this.coach ? engine.say('In a real crew this keeps part of your plan free for you.') : this.app.open(new Limits(engine)); break;
       case 'r': engine.recheck(agent.id); break;
       case 'i': this.coach ? engine.say('In a real crew this gives each task its own copy of the project.') : engine.toggleIsolate(); break;
       case '+': case '=': engine.changeBudget(1, agent); break;
       case '-': engine.changeBudget(-1, agent); break;
       case '/': this.ask('command'); break;
-      case '?': case 'h': this.app.open(new Help()); break;
+      case '?': this.app.open(new Help()); break;
       case 'q': this.quit(); break;
       default:
     }
     this.coach?.key?.(key, this);
+  }
+
+  /** The deadline of a hackathon. After you set the first one, the plan is next. */
+  async deadline() {
+    const fresh = await this.app.open(new DeadlineScreen(this.engine));
+    if (fresh === 'new' && !this.engine.tasks.length && !this.engine.working.length) this.ask('plan');
   }
 
   /** The screen of the duel, for the one that runs or for the chosen task. */
@@ -245,7 +268,7 @@ export class Room {
     const { engine } = this;
     const running = Boolean(engine.duel);
     const task = running ? null : engine.duelTask?.(this.task?.id);
-    if (!running && !task) return engine.say(engine.tasks.some((t) => t.status !== 'done') ? 'No task can start now, so there is nothing for a duel.' : 'A duel needs a task that is not done. Press p to plan.');
+    if (!running && !task) return engine.say(engine.tasks.some((t) => !settled(t)) ? 'No task can start now, so there is nothing for a duel.' : 'A duel needs a task that is not done. Press p to plan.');
     return this.app.open(new DuelScreen(engine, { task: task?.id }));
   }
 
@@ -431,7 +454,13 @@ export class Room {
       canvas.text(right, 0, ' copies ', { fg: C.sky });
       right -= 1;
     }
-    canvas.text(12, 0, this.name, { fg: C.mist }, right - 12);
+    let x = 12;
+    const { event } = engine;
+    if (event) {
+      const [word, bg] = PHASE[event.phase];
+      x = canvas.text(x, 0, event.active ? ` ${countdown(event.left)} left, ${word} ` : ` ${word} `, { fg: 0x14161c, bg, bold: true }, Math.max(0, right - x)) + 1;
+    }
+    canvas.text(x, 0, this.name, { fg: C.mist }, Math.max(0, right - x));
   }
 
   /** How one agent is doing, in a mark and a word. */
@@ -509,7 +538,8 @@ export class Room {
     const { tasks, problems } = this.engine;
     if (h < 2) return;
     const done = tasks.filter((t) => t.status === 'done').length;
-    canvas.text(x + 2, y, tasks.length ? `TASKS ${done}/${tasks.length}` : 'TASKS', { fg: C.mist, bold: true });
+    const cut = tasks.filter((t) => t.status === 'cut').length;
+    canvas.text(x + 2, y, tasks.length ? `TASKS ${done}/${tasks.length - cut}${cut ? `, ${cut} left out` : ''}` : 'TASKS', { fg: C.mist, bold: true });
     const room = h - 1;
     if (!tasks.length) {
       const text = problems[0] ?? 'None yet. Press p to plan.';
@@ -526,9 +556,9 @@ export class Room {
       const proof = this.engine.proof?.[task.id];
       const [mark, fg] = task.status === 'stuck' && proof?.ok === false ? ['×', C.coral] : MARK[task.status];
       canvas.text(x + 2, row, mark, { fg, bg, bold: true });
-      const blocked = task.status === 'todo' && task.after.some((id) => tasks.find((t) => t.id === id)?.status !== 'done');
+      const blocked = task.status === 'todo' && task.after.some((id) => !settled(tasks.find((t) => t.id === id) ?? {}));
       const next = canvas.text(x + 4, row, task.id, { fg: kitFor(task.owner).shirt, bg }) + 1;
-      canvas.text(next, row, task.title, { fg: task.status === 'done' || blocked ? C.mist : chosen ? C.chalk : C.grey, bg }, w - (next - x) - 1);
+      canvas.text(next, row, `${task.status === 'cut' ? 'left out: ' : task.extra && !settled(task) ? 'extra: ' : ''}${task.title}`, { fg: settled(task) || blocked ? C.mist : chosen ? C.chalk : C.grey, bg }, w - (next - x) - 1);
       this.app?.area?.(x, row, w, 1, () => (this.taskAt = from + i));
     });
     if (from + space < tasks.length) canvas.text(x + w - 4, y, `+${tasks.length - from - space}`, { fg: C.mist });
@@ -617,19 +647,26 @@ export class Room {
   nextStep() {
     const { engine, agent } = this;
     const waiting = engine.agents.filter((a) => a.ask);
-    if (waiting.length) return { text: `${waiting.map((a) => a.title).join(' and ')} ${waiting.length === 1 ? 'needs' : 'need'} you.${agent.ask ? '' : ' Press Space to go there.'}`, fg: C.coral };
+    const { event } = engine;
+    const long = event?.active && event.waited >= 5 * 60_000 ? ` The crew has waited ${span(event.waited)}.` : '';
+    if (waiting.length) return { text: `${waiting.map((a) => a.title).join(' and ')} ${waiting.length === 1 ? 'needs' : 'need'} you.${long}${agent.ask ? '' : ' Press Space to go there.'}`, fg: C.coral };
+    const lost = event?.unseen ?? [];
+    if (lost.length) return { text: `Left out: ${lost.map((c) => `${c.id} ${c.title}`).join(', ')}. Press h to see why, or to bring ${lost.length === 1 ? 'it' : 'them'} back.`, fg: C.amber };
     if (engine.testing) return { text: `Testing the app in a browser: ${engine.testing.now}. Uses no tokens. Press b to watch.`, fg: C.sky };
     if (engine.pause) return { text: engine.pause, fg: C.amber };
-    if (!engine.tasks.length) return { text: engine.working.length ? 'The lead is planning.' : 'Start here: press p and say what the first version must do.', fg: C.chalk };
-    const open = engine.tasks.filter((t) => t.status !== 'done').length;
+    if (!engine.tasks.length) return { text: engine.working.length ? 'The lead is planning.' : `Start here: press p and say what the first version must do.${event ? '' : ' In a hackathon, press h first.'}`, fg: C.chalk };
+    const open = engine.tasks.filter((t) => !settled(t)).length;
     if (engine.working.length) return { text: `${engine.working.length} working, ${open} to go.`, fg: C.grey };
+    if (event && !event.active) return { text: `The time is up${open ? `, and ${open} ${open === 1 ? 'task is' : 'tasks are'} not done` : ''}. Press h for the demo sheet, or for a new deadline.`, fg: C.coral };
+    if (event?.phase === 'demo') return { text: `${span(event.left)} left. ${event.sheet ? 'Press h, read the demo sheet and practise.' : 'Press h to get the demo sheet ready.'}${open ? ' Enter still starts the chosen task.' : ''}`, fg: C.coral };
     const ideas = engine.ideasForYou;
     if (open && engine.seeking) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Looking for skills that fit them. Press a to start without waiting.`, fg: C.sky };
     if (open && ideas) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. ${ideas === 1 ? 'There is 1 idea' : `There are ${ideas} ideas`} for better skills: press w to look, or a to start.`, fg: C.chalk };
     if (open) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Press a to start, or Enter for just the chosen one.${engine.copies && !engine.duels?.length && !engine.tasks.some((t) => t.status === 'done') && engine.duelTask() ? ' d lets two skills compete on it.' : ''}`, fg: C.chalk };
     const bugs = (engine.tested?.findings ?? []).filter((f) => !f.task).length;
     if (bugs) return { text: `All tasks are done, but the app test found ${bugs} ${bugs === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.`, fg: C.coral };
-    const proven = engine.checks?.length && engine.tasks.every((t) => engine.proof[t.id]?.ok);
+    const proven = engine.checks?.length && engine.tasks.every((t) => t.status === 'cut' || engine.proof[t.id]?.ok);
+    if (event) return { text: `All done, with ${span(event.left)} left. ${event.sheet && !event.stale ? 'Press h, read the demo sheet and practise.' : 'Press h to get the demo sheet ready.'}${engine.tested?.ok ? '' : ' b tests the app in a browser.'}`, fg: C.pitch };
     return { text: `All done${proven ? ', and every task passed your checks' : ''}. ${engine.tested?.ok ? 'The app test found nothing broken.' : 'Press b to test the app in a browser.'} v shows what changed, p plans more.`, fg: C.pitch };
   }
 
@@ -649,7 +686,7 @@ export class Room {
     const fresh = notice && Date.now() - notice.at < 12_000 && !(engine.askedAt > notice.at && engine.agents.some((a) => a.ask));
     const { text, fg } = fresh ? { text: notice.text, fg: C.amber } : this.nextStep();
     canvas.text(1, y, text, { fg }, W - 2);
-    const open = engine.tasks.some((k) => k.status !== 'done');
+    const open = engine.tasks.some((k) => !settled(k));
     const working = agent.status === 'working';
     drawKeys(canvas, y + 1, [
       open ? ['a', engine.auto ? 'stop auto' : 'start all'] : ['p', engine.tasks.length ? 'plan more' : 'plan'],
@@ -658,6 +695,7 @@ export class Room {
       working && ['s', 'stop'],
       ['x', 'tool and model'],
       !open && engine.tasks.length > 0 && ['b', 'test the app'],
+      engine.event && ['h', 'deadline and demo'],
       engine.duel && ['d', 'the duel'],
       this.changed && ['v', 'changes'],
       ['/', 'commands'],

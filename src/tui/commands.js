@@ -2,6 +2,7 @@
 // a key. This is for when you do not remember which one.
 import { MOST_KEPT } from '../crew/engine.js';
 import { OFFER } from '../speech/crew.js';
+import { readDeadline, when } from '../crew/hackathon.js';
 
 /** `$5`, `500k` or `2m`. Dollars are for Claude Code and tokens for Codex. */
 export function amount(text) {
@@ -76,6 +77,17 @@ export const COMMANDS = [
       if (words && i < 0) return `There is no task ${words.toUpperCase()}.`;
       if (words) room.taskAt = i;
       return room.key({ name: 'd' });
+    },
+  },
+  {
+    name: 'hackathon', hint: '6h or 18:30', about: 'Work towards a deadline, and get the demo ready', run: (room, words) => {
+      if (!words) return room.key({ name: 'h' });
+      const { engine } = room;
+      const { end, problem } = readDeadline(words, engine.clock());
+      if (problem) return problem;
+      if (!engine.setDeadline(end)) return 'That deadline does not work.';
+      engine.say(`The deadline is ${when(end, engine.clock())}. Press h to see the plan for the time.`);
+      return null;
     },
   },
   { name: 'test', about: 'Test the app in a real browser. Uses no tokens', run: key('b') },

@@ -49,6 +49,6 @@ test('reports mistakes instead of hanging on them', () => {
 test('the example inside the empty board is not read as tasks', () => {
   assert.deepEqual(parseBoard(TASKS).tasks, []);
   const filled = `${TASKS}- [ ] T1 @backend Real task\n`;
-  assert.deepEqual(parseBoard(filled), { tasks: [{ id: 'T1', owner: 'backend', title: 'Real task', status: 'todo', after: [] }], problems: [] });
+  assert.deepEqual(parseBoard(filled), { tasks: [{ id: 'T1', owner: 'backend', title: 'Real task', extra: false, status: 'todo', after: [] }], problems: [] });
   assert.equal(setStatus(filled, 'T1', 'done'), `${TASKS}- [x] T1 @backend Real task\n`);
 });

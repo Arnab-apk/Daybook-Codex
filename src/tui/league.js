@@ -1,6 +1,7 @@
 // The skills of the crew as a league table that moves while the crew works,
 // and the place to change who has which skill.
 import { count } from '../crew/engine.js';
+import { settled } from '../crew/board.js';
 import { ENOUGH } from '../crew/form.js';
 import { cleanWords, goOnline, installsOf, searches } from '../live.js';
 import { checkSkill } from '../safety.js';
@@ -110,7 +111,7 @@ export class League {
   async hunt(words) {
     const { agent, engine } = this;
     if (!agent || this.busy) return;
-    const open = engine.tasks.filter((t) => t.owner === agent.id && t.status !== 'done').map((t) => t.title);
+    const open = engine.tasks.filter((t) => t.owner === agent.id && !settled(t)).map((t) => t.title);
     const list = words ? [{ words }] : searches([agent.title, ...open].join('. '), 2);
     const ask = list.map((q) => q.words);
     if (!ask.length) return void (this.note = { text: 'Nothing special in its tasks. Press / and say what it needs.', fg: C.grey });
