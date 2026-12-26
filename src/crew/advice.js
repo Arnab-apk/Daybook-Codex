@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CARD_FILE, parseCard } from '../card.js';
 import { ROLES } from '../draft.js';
+import { settled } from './board.js';
 import { goOnline, searches } from '../live.js';
 import { checkSkill } from '../safety.js';
 import { loadCatalog, scoreSkill } from '../scout.js';
@@ -54,7 +55,7 @@ export async function fitSkills(dir, { agents, tasks, spec = null, form = null, 
   // Some skills are only for one stack. Without a fixed one, the words of the plan decide.
   const pool = (await catalog()).filter((s) => !has.has(s.name) && (!spec || spec.stack === 'any' || !s.stacks?.length || scoreSkill(s, s.covers[0], spec)));
   const read = await Promise.all(pool.map((s) => fetch(s).then((f) => ({ name: s.name, description: f.description, text: f.body }), (e) => (known(e), { name: s.name, description: s.description }))));
-  const people = agents.filter((a) => a.id !== LEAD).map((a) => ({ a, open: tasks.filter((t) => t.owner === a.id && t.status !== 'done') })).filter((p) => p.open.length);
+  const people = agents.filter((a) => a.id !== LEAD).map((a) => ({ a, open: tasks.filter((t) => t.owner === a.id && !settled(t)) })).filter((p) => p.open.length);
 
   // Two agents can need the same search, so it runs once and both see what it finds.
   const wants = people.map(({ a, open }) => searches([a.title, ...open.map((t) => t.title)].join('. '), 2).map((q) => ({ ...q, a })));

@@ -4,6 +4,7 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CARD_FILE, openCard } from '../card.js';
 import { Engine } from '../crew/engine.js';
+import { span, when } from '../crew/hackathon.js';
 import { planCrew } from '../draft.js';
 import { nameCrew } from '../names.js';
 import { buildPicks, draftCrew } from '../flow.js';
@@ -20,6 +21,7 @@ import { isTrusted, trust } from '../crew/record.js';
 import { installed } from '../harness/index.js';
 import { Accounts } from './accounts.js';
 import { App } from './app.js';
+import { DeadlineScreen } from './hackathon.js';
 import { Home } from './home.js';
 import { Race } from './race.js';
 import { Room } from './room.js';
@@ -45,7 +47,7 @@ async function createCrew(app, options, idea) {
   };
   const tasks = await loadTasks();
   // New skills come out every day, so it looks online by itself. --offline stops that.
-  const scouting = new Scouting({ idea, find, catalog: pool.length, online: options.offline ? null : goOnline, always: !options.offline });
+  const scouting = new Scouting({ idea, find, catalog: pool.length, online: options.offline ? null : goOnline, always: !options.offline, quick: options.hackathon });
   for (;;) {
     const line = await app.open(scouting);
     if (!line) return null;
@@ -96,7 +98,13 @@ async function openRoom(app, dir, options) {
   }
   const card = existsSync(path.join(dir, CARD_FILE)) ? await openCard(dir).catch(() => null) : null;
   const engine = await new Engine(dir, { budget: options.budget, tokenBudget: options.tokenBudget, harness: options.harness, model: options.crewModel, effort: options.effort, permission: options.permission, mode: options.mode, ecoModels: options.ecoModels, isolate: options.isolate, keep: options.keep, hop: options.hop, checks: options.checks, repairs: options.repairs, advisor: options.offline ? null : advise }).load();
-  await app.open(new Room(engine, { name: card?.spec.idea ?? path.basename(dir) }));
+  const set = options.deadline && engine.setDeadline(options.deadline);
+  // First the deadline, because the plan depends on it.
+  if (options.hackathon && !set && !engine.event?.active) await app.open(new DeadlineScreen(engine));
+  const room = new Room(engine, { name: card?.spec.idea ?? path.basename(dir) });
+  const closed = app.open(room);
+  if (options.hackathon && engine.event && !engine.tasks.length) room.ask('plan');
+  await closed;
   await engine.close();
   return engine;
 }
@@ -106,6 +114,9 @@ const total = (engine) => {
   const spent = engine.inUse.filter((m) => m.spent).map((m) => `${m.show(m.spent)}${m.unit}`);
   return spent.length ? `Used ${spent.join(' and ')} in total. ` : '';
 };
+
+/** The clock goes on without us, and people forget that the crew does not. */
+const reminder = (engine) => (engine.event?.active ? `Your deadline is ${when(engine.event.end)}, in ${span(engine.event.left)}. The crew does not work while CrewDraft is closed.\n` : '');
 
 /** options: the parsed flags. first: 'home', 'tour' or an idea to start with. */
 export async function startApp(options, { tour = false, accounts = false, idea = '', term = new Terminal() } = {}) {
@@ -144,7 +155,7 @@ export async function startApp(options, { tour = false, accounts = false, idea =
     if (!tour && !idea && Engine.hasCrew(here)) {
       await connect();
       const engine = await openRoom(app, here, options);
-      return engine ? `${total(engine)}Come back any time with: crewdraft` : 'Nothing was started.';
+      return engine ? `${reminder(engine)}${total(engine)}Come back any time with: crewdraft` : 'Nothing was started.';
     }
     if (tour) await runTour(app);
     await once('welcomed', async () => {
@@ -170,7 +181,7 @@ export async function startApp(options, { tour = false, accounts = false, idea =
       if (!signed) continue;
       const { folder, harness } = signed;
       const engine = await openRoom(app, folder, { ...options, harness });
-      return `Your crew is in ${folder}\n${engine ? total(engine) : ''}Come back with: cd ${JSON.stringify(folder)} && crewdraft`;
+      return `Your crew is in ${folder}\n${engine ? reminder(engine) + total(engine) : ''}Come back with: cd ${JSON.stringify(folder)} && crewdraft`;
     }
   } finally {
     app.stop();

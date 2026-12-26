@@ -7,6 +7,7 @@ const ROWS = [
   ['Enter', 'Start only the chosen task'],
   ['s  S', 'Stop this agent, or all of them'],
   ['d', 'Skill duel: two agents build one task, the better result stays'],
+  ['h', 'Hackathon: set a deadline, see what was left out, get the demo ready'],
   ['Answer an agent'],
   ['Space', 'Go to the next one that needs you'],
   ['y  n', 'Yes or no to what it asks'],

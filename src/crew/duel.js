@@ -57,6 +57,7 @@ export class Duel {
     const task = engine.tasks.find((t) => t.id === id);
     if (!task) return 'There is no such task.';
     if (task.status === 'done') return `${id} is already done.`;
+    if (task.status === 'cut') return `${id} was cut. Press h to bring it back.`;
     const agent = engine.agent(task.owner);
     if (!agent || agent.id === LEAD) return `${id} has nobody in the crew who can do it.`;
     if (agent.status !== 'idle') return agent.status === 'waiting' ? `${agent.title} is waiting for you first.` : `${agent.title} is busy.`;

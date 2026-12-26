@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { parseBoard } from './board.js';
+import { addRows, parseBoard } from './board.js';
 import { redact } from './memory.js';
 
 const FILE = 'crew/bugs.md';
@@ -65,7 +65,7 @@ export async function handOut(engine, findings) {
     for (const { f } of bugs) f.task = id;
     made.push(id);
   }
-  const text = `${board.trimEnd()}\n${/^\s*[-*] \[/.test(board.trimEnd().split('\n').at(-1)) ? '' : '\n'}${rows.join('\n')}\n`;
+  const text = addRows(board, rows);
   // An open comment at the end of the file would swallow them.
   if (!made.every((id) => parseBoard(text).tasks.some((t) => t.id === id))) {
     for (const f of findings) delete f.task;

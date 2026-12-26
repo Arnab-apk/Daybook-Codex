@@ -284,6 +284,22 @@ once. So it can say which work is better, and not which skill is.
   in the project. What both used is counted.
 - If CrewDraft closes in the middle, what both made is kept and the task starts over.
 
+### Hackathon mode
+
+A deadline changes the order and the amount of work. It never changes what agents may do.
+
+- **Extras are marked while planning**, with `(extra)` in the task list, by the lead or by the user. Only those are left out by themselves. What a must waits for counts as a must.
+- **Cutting is a mark, not a removal.** `[-]` keeps the task on the list. The line at the bottom stays until the user has looked, and what the user brings back is never cut again by itself. A task that an agent marks or removes is reported in the same way.
+- **Nothing that runs is stopped**, not even at the end. Half finished work may be what the user needs, and a stopped turn is paid for.
+- **The phases** are shares of the whole time with limits: the last fifth (20 minutes to 3 hours) starts no extras, and the last tenth (10 minutes to 1 hour) starts nothing by itself.
+- **The forecast is simple and says so.** The median time of the finished tasks here, one task for each agent and three at a time. The time includes waiting for answers, because that also passes. Before three tasks are done there is no forecast.
+- **The clock is the real time.** Agents stop when CrewDraft closes and the clock does not, so after a break it says how long nobody worked. That break does not count as work time.
+- **A plan can run out.** The forecast waits for the reset, and a reset after the deadline is named as such. The demo sheet has a version that is made from the task list without a model.
+- **The demo sheet costs one turn** of the lead. It starts by itself only when the user started the crew and did not stop it since. A sheet that the user changed is never replaced by the simple one.
+- The last test and the sheet follow each other: tasks, app test, repairs that the user wants, sheet.
+
+The idea of phases and a judge's view comes from hackstack, by the same author. Its automatic approvals do not.
+
 ### Budget
 
 A stopped turn still has to be paid for. We ask Claude Code to interrupt itself,
