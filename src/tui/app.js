@@ -2,7 +2,7 @@
 // says it is moving, and otherwise sleeps.
 import { C } from './colour.js';
 import { Confetti } from './art.js';
-import { sayAloud, startDictation } from '../voice.js';
+import { crewVoice, sayAloud, startDictation } from '../voice.js';
 
 const FRAME = 1000 / 15;
 export const HASTY = 400;
@@ -20,8 +20,8 @@ export const bars = (levels, width) => Array.from({ length: width }, (_, i) => {
 
 export class App {
   /** talk: 'auto' reads answers aloud when you asked aloud, 'on' always, 'off' never. */
-  constructor(term, { calm = false, mute = false, talk = mute ? 'off' : 'auto', speak = startDictation, aloud = sayAloud } = {}) {
-    Object.assign(this, { term, calm, mute, talk, speak, aloud, voice: null, talking: null, lines: [], echo: 0, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
+  constructor(term, { calm = false, mute = false, talk = mute ? 'off' : 'auto', speak = startDictation, aloud = sayAloud, natural = crewVoice() } = {}) {
+    Object.assign(this, { term, calm, mute, talk, speak, aloud, natural, voice: null, talking: null, lines: [], echo: 0, areas: [], confetti: new Confetti(), views: [], timer: null, clock: 0, last: 0 });
     term.onKey = (key) => this.key(key);
     term.onResize = () => this.redraw();
   }
@@ -75,6 +75,8 @@ export class App {
     if (!this.view?.input) return;
     this.quiet();
     this.hush();
+    // An answer will follow, so the voice for it may get ready now.
+    if (this.talk !== 'off') this.natural.warm();
     const ear = new AbortController();
     const voice = (this.voice = { say: 'Voice typing is starting.', levels: [], ear, heard: performance.now() });
     this.redraw();
@@ -122,7 +124,8 @@ export class App {
       if (!this.calm && this.talking === talking) this.redraw();
     };
     this.redraw();
-    const said = await this.aloud(line.text, { onLevel, signal: stop.signal, voice: line.voice });
+    const said = await this.aloud(line.text, { onLevel, signal: stop.signal, voice: line.voice, natural: this.natural });
+    if (said) line.note?.(this.natural.why());
     // It may have been stopped, and something else may be talking by now.
     if (this.talking === talking) this.talking = null;
     if (said) this.echo = performance.now() + ECHO;

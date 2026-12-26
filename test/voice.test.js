@@ -210,7 +210,7 @@ test('reads aloud with the programs of the computer, and cleans up', { skip: pro
   program('aplay', `fs.writeFileSync(${JSON.stringify(path.join(dir, 'played'))}, process.argv.at(-1)); setTimeout(() => {}, 400);`);
   const env = { PATH: dir };
   const levels = [];
-  assert.equal(await sayAloud('Hello `there`', { platform: 'linux', env, onLevel: (l) => levels.push(l) }), true);
+  assert.equal(await sayAloud('Hello `there`', { natural: null, platform: 'linux', env, onLevel: (l) => levels.push(l) }), true);
   assert.equal(readFileSync(path.join(dir, 'text'), 'utf8'), 'Hello there');
   assert.ok(Math.max(...levels) > 0.5, `${levels}`);
   assert.equal(levels.at(-1), 0);
@@ -218,10 +218,10 @@ test('reads aloud with the programs of the computer, and cleans up', { skip: pro
   // Stopped half way, no program, nothing to say, or on another computer.
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 150);
-  assert.equal(await sayAloud('Hello', { platform: 'linux', env, signal: stop.signal }), false);
-  assert.equal(await sayAloud('Hello', { platform: 'linux', env: { PATH: '' } }), false);
-  assert.equal(await sayAloud('```x```', { platform: 'linux', env }), false);
-  assert.equal(await sayAloud('Hello', { platform: 'linux', env: { ...env, SSH_TTY: '/dev/pts/1' } }), false);
+  assert.equal(await sayAloud('Hello', { natural: null, platform: 'linux', env, signal: stop.signal }), false);
+  assert.equal(await sayAloud('Hello', { natural: null, platform: 'linux', env: { PATH: '' } }), false);
+  assert.equal(await sayAloud('```x```', { natural: null, platform: 'linux', env }), false);
+  assert.equal(await sayAloud('Hello', { natural: null, platform: 'linux', env: { ...env, SSH_TTY: '/dev/pts/1' } }), false);
   assert.deepEqual(readdirSync(tmpdir()).filter((f) => f.startsWith('crewdraft-say-')), []);
 });
 

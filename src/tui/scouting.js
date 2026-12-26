@@ -26,8 +26,9 @@ const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];
 export class Scouting {
   /** find(choices, onSkill) returns { spec, slots, removed, scouted }. */
   /** online({ words, need }, options) finds more skills. With `always` it does so by itself. */
-  constructor({ idea, find, catalog, online = null, always = false }) {
-    Object.assign(this, { idea, find, catalog, choices: {}, at: 0, checked: [], result: null, error: null, out: new Set(), turn: 0, line: [], clock: 0, walking: true, online, always, hunt: null, hunted: new Map(), input: null });
+  /** With quick, Enter goes on without tryouts, because time is short. */
+  constructor({ idea, find, catalog, online = null, always = false, quick = false }) {
+    Object.assign(this, { idea, find, catalog, choices: {}, at: 0, checked: [], result: null, error: null, out: new Set(), turn: 0, line: [], clock: 0, walking: true, online, always, quick, hunt: null, hunted: new Map(), input: null });
   }
 
   opened() {
@@ -178,7 +179,7 @@ export class Scouting {
         this.lookOnline(questions(spec));
         break;
       case '/': if (this.online) this.input = new Input({ placeholder: 'what the skill should be about, like maps or razorpay', max: 60 }); break;
-      case 'enter': case 't': this.close({ spec, slots: this.slots, tryouts: true }); break;
+      case 'enter': case 't': this.close({ spec, slots: this.slots, tryouts: key.name === 't' || !this.quick }); break;
       case 'd': this.close({ spec, slots: this.slots, tryouts: false }); break;
       default:
     }
@@ -265,7 +266,7 @@ export class Scouting {
       const x = canvas.text(1, H - 1, 'Find online ›', { fg: C.amber, bg: C.night, bold: true }) + 1;
       return this.input.draw(canvas, x, H - 1, W - x - 1, t);
     }
-    drawKeys(canvas, H - 1, [['Enter', 'try them out'], ['d', 'skip tryouts'], ['Space', 'in or out'], this.online && ['o', this.always ? 'look again' : 'find more online'], this.online && ['/', 'search'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [...(this.quick ? [['Enter', 'go on without tryouts'], ['t', 'try them out']] : [['Enter', 'try them out'], ['d', 'skip tryouts']]), ['Space', 'in or out'], this.online && ['o', this.always ? 'look again' : 'find more online'], this.online && ['/', 'search'], ['k', 'kind'], ['x', 'stack'], ['Esc', 'back']], 1, this.app);
   }
 
   /** The skills run out one by one, through the gate where they are checked. */

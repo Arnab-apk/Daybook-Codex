@@ -8,6 +8,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { CARD_FILE, checkInstalled, openCard } from './card.js';
 import { Engine } from './crew/engine.js';
+import { readDeadline } from './crew/hackathon.js';
 import { HARNESSES, installed, isHarness, PERMISSIONS } from './harness/index.js';
 import { buildPicks, draftCrew, loadCrew } from './flow.js';
 import { isRepo } from './skills.js';
@@ -16,9 +17,12 @@ import { planHeats, preview, runHeats } from './tryout/heats.js';
 import { RUNNERS } from './tryout/runners.js';
 import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
+import { crewVoice, sayAloud } from './voice.js';
+import { OFFER } from './speech/crew.js';
+import { removeVoice } from './speech/files.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'test', 'tokens', 'cache', 'memory'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'test', 'hackathon', 'voice', 'tokens', 'cache', 'memory'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
@@ -37,6 +41,11 @@ ${bold('Commands')}
                     what is left
   test              Use the app in this folder in a real browser and say what is
                     broken. Free, no tokens. Works without a crew too
+  voice             Get a natural voice for the crew, and hear it. Free.
+                    voice remove deletes it again
+  hackathon "idea"  Build it before a deadline: extras go first when time runs
+                    out, and you get a demo script and judge questions. Without
+                    an idea it uses the crew in this folder
   scout "idea"      Only find skills that fit. Free, changes nothing
   tryout "idea"     Find skills and test them. Changes nothing
   use <card>        Set up a crew from a card: a file, a link or owner/repo
@@ -83,6 +92,10 @@ ${bold('Crew')}
                        are asked about them) or manual (you are asked about
                        every change). Default auto
 
+${bold('Hackathon')}
+  --deadline <when>    How long, like 6h, or until when, like 18:30 or
+                       "tomorrow 9am". Without it, you are asked
+
 ${bold('App test')}
   --start <command>    How your app starts, like "npm run dev". It runs on your
                        computer. Without it, you choose from what is found
@@ -124,6 +137,7 @@ const OPTIONS = {
   switch: { type: 'boolean' },
   check: { type: 'string', multiple: true },
   repairs: { type: 'string' },
+  deadline: { type: 'string' },
   start: { type: 'string' },
   url: { type: 'string' },
   'crew-model': { type: 'string' },
@@ -316,6 +330,37 @@ async function setUp(dir, spec, picks, flags) {
   say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}, or run ${bold('crewdraft')} for the control room`);
 }
 
+async function voiceCommand(rest, flags) {
+  if (rest.length > 1 || (rest[0] && rest[0] !== 'remove')) throw new UsageError('Use crewdraft voice or crewdraft voice remove.');
+  const natural = crewVoice();
+  if (rest[0]) {
+    removeVoice(natural.dir);
+    return say("The natural voice is gone. The crew uses your computer's own voice again.");
+  }
+  if (!natural.installed()) {
+    say(`The natural voice is ${OFFER}.\nIt works on this computer, without internet, and nothing the crew says is sent anywhere.`);
+    if (!flags.yes && !(isInteractive() && (await confirm('Download it now?', true)))) return say('Nothing was downloaded. To say yes right away: crewdraft voice --yes');
+    const bar = progress('Getting the voice.');
+    const stop = new AbortController();
+    const cancel = () => stop.abort();
+    process.once('SIGINT', cancel);
+    try {
+      await natural.get({ signal: stop.signal, onProgress: (part) => bar.update(`${Math.floor(part * 100)}%`) });
+    } catch (error) {
+      if (stop.signal.aborted) return say('Stopped. What was complete is kept, so the next time is shorter.');
+      throw new UsageError(`The voice could not be downloaded: ${error.message} Run it again to go on.`);
+    } finally {
+      bar.done();
+      process.off('SIGINT', cancel);
+    }
+    say(green('The natural voice is here.'));
+  }
+  if (flags.mute) return undefined;
+  const heard = await sayAloud('Hi, I am the lead of your crew. This is how I sound.', { natural }) && !natural.failed;
+  if (heard) await sayAloud('And this is how the rest of the crew sounds.', { natural, voice: 1 });
+  return say(heard ? 'The crew talks like this now. In the control room, Ctrl+T or /talk lets you hear it.' : yellow('It could not be played here. Is there a speaker, and is this your own computer? On Linux it needs paplay or aplay.'));
+}
+
 async function ideaCommand(command, idea, flags) {
   const options = tryoutOptions(flags);
   if (options.harness === 'codex' && flags.budget !== undefined && flags['token-budget'] === undefined && (command === 'tryout' || flags.tryouts)) throw new UsageError('Codex counts tokens, not dollars. Use --token-budget, like --token-budget 2M.');
@@ -463,8 +508,10 @@ async function appCommand(command, idea, flags) {
   if (idea) buildSpec(idea, { kind: flags.kind, stack: flags.stack });
   if (command === 'open' && !Engine.hasCrew(flags.dir)) throw new UsageError(`There is no crew in ${path.resolve(flags.dir)}. Start one with: crewdraft "your idea"`);
   for (const repo of flags.source) if (!isRepo(repo)) throw new UsageError(`--source needs a GitHub repo like owner/name, not "${clean(repo)}".`);
+  if (command === 'hackathon' && !idea && !Engine.hasCrew(flags.dir)) throw new UsageError('What do you want to build? For example: crewdraft hackathon "food waste app for hostels" --deadline 6h');
   const { startApp } = await import('./tui/start.js');
   const options = {
+    hackathon: command === 'hackathon', deadline: flags.end,
     dir: flags.dir, kind: flags.kind, stack: flags.stack, source: flags.source, rivals: number(flags.rivals, 'rivals', 1, 3),
     only: flags.only?.split(',').map((n) => n.trim()), rounds, parallel, testOn, model: flags.model,
     budget: usd, tokenBudget: tokens, mode: flags.mode, isolate: flags.isolate, keep: flags.keep, hop: flags.switch, checks: flags.check, repairs: flags.repairs, ecoModels: { claude: flags['eco-claude'], codex: flags['eco-codex'] },
@@ -500,15 +547,21 @@ export async function main(argv) {
   const [first, ...rest] = positionals;
   if (flags.plan && first !== 'tryout') throw new UsageError('Use --plan with crewdraft tryout "idea".');
   const isIdea = first && !COMMANDS.includes(first);
+  if (flags.deadline !== undefined) {
+    if (first !== 'hackathon') throw new UsageError('Use --deadline with crewdraft hackathon.');
+    const { end, problem } = readDeadline(flags.deadline);
+    if (problem) throw new UsageError(`--deadline: ${problem}`);
+    flags.end = end;
+  }
   if (first !== 'test' && (flags.start !== undefined || flags.url !== undefined)) throw new UsageError('Use --start and --url with crewdraft test.');
   // The app needs a real terminal. Pipes, scripts and --yes get plain text.
   const full = isInteractive() && process.env.TERM !== 'dumb' && !flags.plain && !flags.yes && !flags.json;
-  if (first === 'tour' || first === 'open' || first === 'accounts' || !first || (isIdea && full && flags.tryouts && positionals.join(' ').trim().includes(' '))) {
+  if (first === 'tour' || first === 'open' || first === 'accounts' || first === 'hackathon' || !first || (isIdea && full && flags.tryouts && positionals.join(' ').trim().includes(' '))) {
     if (!full) {
       if (first) throw new UsageError(`"crewdraft ${first}" needs a normal terminal window.`);
       return say(HELP);
     }
-    return appCommand(first, isIdea ? positionals.join(' ') : '', flags);
+    return appCommand(first, isIdea ? positionals.join(' ') : first === 'hackathon' ? rest.join(' ').trim() : '', flags);
   }
   if (!COMMANDS.includes(first)) {
     const idea = positionals.join(' ');
@@ -540,5 +593,6 @@ export async function main(argv) {
     return testCommand(flags);
   }
   if (first === 'check') return checkCommand(flags);
+  if (first === 'voice') return voiceCommand(rest, flags);
   return ideaCommand(first, rest.join(' '), flags);
 }
