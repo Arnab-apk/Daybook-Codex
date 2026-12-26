@@ -17,6 +17,8 @@ const KEEP = 10;
 /** An app that does not even start is worse than any number of bugs. */
 const DEAD = 99;
 const TEST_TIME = 90_000;
+/** The same agent on the same task differs by this much from one time to the next, so less is no win. */
+const CLOSE = 0.9;
 
 /** What a side used: dollars, or tokens for the tools that report no price. */
 const used = (engine, agent) => (engine.meterOf(agent) === engine.meters.usd ? agent.cost : agent.tokens) - (agent.usedBefore ?? 0);
@@ -38,8 +40,8 @@ export function compareSides([a, b], show = String) {
     return { winner: best === a ? 0 : 1, why: `its app ${many(best.bugs)} in the app test, and the other ${many(rest.bugs)}` };
   }
   if (!checked && !tested) return { winner: null, why: 'there was no check or app test to compare them with' };
-  if (a.used > 0 && b.used > 0 && a.used !== b.used) return { winner: a.used < b.used ? 0 : 1, why: `both did equally well, and it used less: ${show(Math.min(a.used, b.used))} instead of ${show(Math.max(a.used, b.used))}` };
-  return { winner: 0, why: 'both did equally well, so nothing changes' };
+  if (a.used > 0 && b.used > 0 && Math.min(a.used, b.used) < CLOSE * Math.max(a.used, b.used)) return { winner: a.used < b.used ? 0 : 1, why: `both did equally well, and it used less: ${show(Math.min(a.used, b.used))} instead of ${show(Math.max(a.used, b.used))}` };
+  return { winner: 0, why: 'both did equally well and used about the same, so nothing changes' };
 }
 
 export class Duel {

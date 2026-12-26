@@ -11,6 +11,7 @@ import { isLocal } from './serve.js';
 const MOST_PAGES = 8;
 const MOST_ACTIONS = 14; // On one page.
 const MOST_PICTURES = 24;
+const MOST_PARTS = 6; // Steps of one form.
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 
@@ -97,7 +98,7 @@ export class Explorer {
   /** save(buffer, about) keeps a picture and returns its name. */
   constructor(browser, start, { save = async () => null, onStep = () => {}, signal, time = 150_000 } = {}) {
     Object.assign(this, { browser, start, origin: new URL(start).origin, save, onStep, signal, until: Date.now() + time, limit: time });
-    Object.assign(this, { findings: [], notes: new Map(), skipped: new Set(), pages: [], pictures: [], actions: 0, tried: 0, trail: [], seen: new Set(), heard: [], late: false });
+    Object.assign(this, { findings: [], notes: new Map(), skipped: new Set(), pages: [], pictures: [], actions: 0, tried: 0, trail: [], parts: new Map(), seen: new Set(), heard: [], late: false });
   }
 
   check() {
@@ -123,6 +124,28 @@ export class Explorer {
 
   look(page) {
     return page.run('window.__crew.look()');
+  }
+
+  /** "Next" is another button when it comes with only new fields. A form that grew is still the same form. */
+  part(where, control) {
+    if (!control.fields.length) return control.key;
+    const key = `${where}|${control.key}`;
+    const parts = this.parts.get(key) ?? this.parts.set(key, []).get(key);
+    let at = parts.findIndex((p) => control.fields.some((f) => p.has(f)));
+    if (at < 0) at = parts.length < MOST_PARTS ? parts.push(new Set()) - 1 : parts.length - 1;
+    for (const f of control.fields) parts[at].add(f);
+    return `${control.key}|${at}`;
+  }
+
+  /** Many apps show "Loading" first. While there is nothing to use yet, it waits a little. */
+  async settled(page) {
+    let look = await this.look(page);
+    for (let i = 0; i < 12 && page.status < 400 && !look.controls.some((c) => c.kind !== 'link'); i++) {
+      this.check();
+      await new Promise((r) => setTimeout(r, 250));
+      look = await this.look(page);
+    }
+    return look;
   }
 
   async picture(page, about) {
@@ -188,6 +211,26 @@ export class Explorer {
     return fills;
   }
 
+  /** The page after a press. An app may need a moment: its button is off meanwhile, or nothing has changed yet. */
+  async answer(page, control, before) {
+    let look = await this.look(page);
+    const began = Date.now();
+    const waits = () => {
+      if (page.dialogs.length) return 0;
+      // An empty form also turns its button off. That is no waiting.
+      const kept = control.fields.length && control.fields.every((key) => look.controls.some((c) => c.key === key && c.value === before.controls.find((b) => b.key === key)?.value));
+      const off = (l) => l.controls.filter((c) => c.kind === 'button' && c.disabled).length;
+      if (kept && off(look) > off(before)) return 3000;
+      return control.fields.length && look.print === before.print && look.url === before.url ? 1200 : 0;
+    };
+    while (Date.now() - began < waits()) {
+      this.check();
+      await new Promise((r) => setTimeout(r, 150));
+      look = await this.look(page);
+    }
+    return look;
+  }
+
   /** Fills and presses. Returns the page before and after. */
   async act(page, { control, fills }) {
     const from = await this.look(page);
@@ -201,7 +244,7 @@ export class Explorer {
       await page.press('Enter', 13, { text: '\r' });
     } else await this.press(page, control.key);
     await page.quiet();
-    const after = await this.look(page);
+    const after = await this.answer(page, control, before);
     const said = page.dialogs.splice(0);
     return { from, before, after, said, news: [...added(from.text, after.text), ...said], busy: page.requests > requests, same: before.print === after.print && before.url === after.url && !said.length };
   }
@@ -281,7 +324,7 @@ export class Explorer {
     this.step(`opens ${where}`);
     this.trail.push({ go: url, words: `Open ${where}` });
     await page.go(url);
-    const look = await this.look(page);
+    const look = await this.settled(page);
     // It may have sent us to a login page, or to somewhere else completely.
     if (new URL(look.url).origin !== this.origin) {
       this.note(`${where} leads to another site, which was not tested.`);
@@ -320,6 +363,7 @@ export class Explorer {
     const times = new Map();
     const dull = new Set(); // Did nothing, so it gets a second chance after the others.
     const sleeping = new Set();
+    const id = (c) => this.part(where, c);
     const used = new Set(); // Fields that a button took, so they need no Enter.
     for (let n = 0; n < MOST_ACTIONS; n++) {
       const look = await this.look(page);
@@ -334,11 +378,11 @@ export class Explorer {
       // A form is used twice, because one person or one expense shows little.
       // One of many buttons with the same name stands for all of them.
       const want = (c) => (c.nth > 2 ? 0 : c.fields.length ? 2 : 1);
-      const count = (c) => times.get(c.key) ?? 0;
-      const control = free.find((c) => !dull.has(c.key) && count(c) < want(c)) ?? free.find((c) => dull.has(c.key) && c.fields.length && count(c) < 2);
+      const count = (c) => times.get(id(c)) ?? 0;
+      const control = free.find((c) => !dull.has(id(c)) && count(c) < want(c)) ?? free.find((c) => dull.has(id(c)) && c.fields.length && count(c) < 2);
       if (!control) return;
       const turn = count(control);
-      times.set(control.key, turn + 1);
+      times.set(id(control), turn + 1);
       const fills = this.plan(look, control, turn);
       const name = control.label || 'a button without a name';
       if (control.disabled) {
@@ -348,7 +392,7 @@ export class Explorer {
         const now = (await this.look(page)).controls.find((c) => c.key === control.key);
         if (!now || now.disabled) {
           if (turn) sleeping.add(control.key);
-          else dull.add(control.key);
+          else dull.add(id(control));
           this.keepFills(fills);
           continue;
         }
@@ -364,13 +408,13 @@ export class Explorer {
       Object.assign(move, { news: got.news, before: got.from.text });
       await this.judge(page, got.after);
       if (got.same && !got.busy) {
-        dull.add(control.key);
+        dull.add(id(control));
         if (turn || !control.fields.length) if (!SILENT.test(name) && !control.alone && known === this.findings.length) this.note(`Nothing visible happened after a press on ${quote(name, 60)} on ${where}.`);
         this.trail.pop();
         this.keepFills(fills);
         continue;
       }
-      dull.delete(control.key);
+      dull.delete(id(control));
       if (control.kind === 'button') for (const { field, value } of fills) if (!got.after.controls.some((c) => c.key === field.key && c.value === value)) used.add(field.key);
       collect(got.after);
       const { origin } = new URL(got.after.url);
@@ -408,8 +452,10 @@ export class Explorer {
       for (const step of this.trail.slice(0, index)) {
         this.check();
         steps.push(step.words);
-        if (step.go) await page.go(step.go);
-        else if (step.only) for (const { field, value } of step.fills) await this.fill(page, field, value);
+        if (step.go) {
+          await page.go(step.go);
+          await this.settled(page);
+        } else if (step.only) for (const { field, value } of step.fills) await this.fill(page, field, value);
         else await this.act(page, step);
       }
       heard.length = 0; // What went wrong before was reported before.
@@ -425,13 +471,13 @@ export class Explorer {
   async probe() {
     const done = new Set();
     for (const [index, step] of this.trail.entries()) {
-      if (step.go || step.only || done.has(`${step.where}|${step.control.key}`)) continue;
+      if (step.go || step.only || done.has(`${step.where}|${this.part(step.where, step.control)}`)) continue;
       const texts = step.fills.filter((f) => ['text', 'search'].includes(f.field.kind));
       const money = step.fills.find((f) => isMoney(f.field) && Number(f.value) === AMOUNT);
       if (!money && !texts.length) continue;
       // Outside a form, a button may only stand near a field and not use it.
       if (!step.control.form && !money && !texts.some((f) => step.news.some((l) => l.includes(f.value)))) continue;
-      done.add(`${step.where}|${step.control.key}`);
+      done.add(`${step.where}|${this.part(step.where, step.control)}`);
       const name = quote(step.control.label || 'the button', 60);
       const swap = (field, value) => (fills) => fills.map((f) => (f.field.key === field.key ? { ...f, value } : f));
       const other = texts.find((f) => f !== money);

@@ -276,7 +276,7 @@ once. So it can say which work is better, and not which skill is.
   is put into the copy before the work begins, and is not counted as work.
 - **Agreed before.** Both caps are shown, and both have to fit in the limit.
 - **CrewDraft measures, agents do not judge.** Checks first, then bugs in the app
-  test, then use. A check whose meaning was changed by one side does not run. With
+  test, then use, when that differs by more than a tenth. A check whose meaning was changed by one side does not run. With
   nothing to measure, the user chooses.
 - **The winner comes in like every task**, checked again with the newest project. The
   loser goes to the list of changes, and can be brought in from there.

@@ -346,7 +346,7 @@ When both are finished, CrewDraft compares them in this order:
 
 1. your checks (`k`): who passes more
 2. the app test (`b`), if you chose how your app starts: who has fewer bugs
-3. who used less
+3. who used less, when the difference is more than a tenth. Otherwise nothing changes
 
 With no check and no app test there is nothing to measure. Then you see both side by side and choose, with `v` to read them. The better work goes into your project, and its skill stays with the agent. The other work is under `v`, and nothing is thrown away.
 
