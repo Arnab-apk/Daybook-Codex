@@ -129,7 +129,7 @@ test('voice: spoken words never press keys when no text field is open', async (t
   type('y n S q');
   type('No.');
   type('see');
-  type('by');
+  type('gy');
   assert.deepEqual(asked, []);
   assert.ok(screen().includes('crewdraft'));
   // One key at a time still works, and so does a key that is held down.
@@ -146,8 +146,9 @@ test('voice: spoken words never press keys when no text field is open', async (t
 test('voice: opens what the computer has, or says which key does', async () => {
   let pressed = 0;
   const run = async () => (pressed++, true);
-  assert.equal(await startDictation({ platform: 'win32', env: {}, run }), 'Speak now.');
-  assert.equal(await startDictation({ platform: 'win32', env: {}, run: async () => false }), 'Press Windows + H and speak.');
+  const ear = () => {}; // On a computer with a microphone the real one goes on for ten minutes.
+  assert.equal(await startDictation({ platform: 'win32', env: {}, run, ear }), 'Speak now.');
+  assert.equal(await startDictation({ platform: 'win32', env: {}, run: async () => false, ear }), 'Press Windows + H and speak.');
   assert.match(await startDictation({ platform: 'win32', env: { SSH_CONNECTION: '1' }, run }), /your own computer/);
   assert.match(await startDictation({ platform: 'darwin', env: {}, run }), /dictation key/);
   assert.match(await startDictation({ platform: 'linux', env: {}, run }), /your own computer/);

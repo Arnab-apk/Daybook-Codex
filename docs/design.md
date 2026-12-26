@@ -243,6 +243,47 @@ than anything else here.
   get no input, no keys and `CI=1`, and are stopped after 10 minutes with
   everything they started.
 
+### App test
+
+A check is only as good as the tests, and agents write those. The app test looks at
+the result the way a person does, and no model has a say in it.
+
+- **No model.** It walks through the app by fixed rules, so it is free, gives the
+  same answer twice, and text on a page cannot talk it into anything.
+- **Only what is wrong in any app.** A crash or a NaN is a bug everywhere. What the
+  app is meant to do we cannot know, so we never say that it is right.
+- **Compared with itself.** To see that 1,200 is taken as 1, we do the same steps
+  with 1200 and 1,200, each in a new window, and compare what appears. A refusal
+  with a message is fine. Before it is reported, 1200 is tried once more.
+- **It replays by what people see.** Fields, buttons and choices in a list are found
+  by their words, because ids are often new each time.
+- **Careful buttons are not pressed.** Delete, pay, send and log out are named in the
+  report. This goes by words, so it is a help and no guarantee. That is why we ask
+  for test data.
+- **The start command is like a check**: only the user chooses it, it is kept in the
+  cache, its meaning is kept with it, and it gets no keys. Only addresses on this
+  computer are opened.
+- **We talk to the browser over a pipe**, so no other program can take it over, and
+  there is no package to install. The profile is new each time and removed.
+- What comes from the app goes into `crew/bugs.md` as quotes, marked as information.
+
+### Skill duel
+
+A tryout measures a skill on a small known task. A duel does it on the real one,
+once. So it can say which work is better, and not which skill is.
+
+- **One difference.** Same words, files, tool, model, effort and cap. The other skill
+  is put into the copy before the work begins, and is not counted as work.
+- **Agreed before.** Both caps are shown, and both have to fit in the limit.
+- **CrewDraft measures, agents do not judge.** Checks first, then bugs in the app
+  test, then use, when that differs by more than a tenth. A check whose meaning was changed by one side does not run. With
+  nothing to measure, the user chooses.
+- **The winner comes in like every task**, checked again with the newest project. The
+  loser goes to the list of changes, and can be brought in from there.
+- **Only the winner counts in the league**, because the loser's task was not finished
+  in the project. What both used is counted.
+- If CrewDraft closes in the middle, what both made is kept and the task starts over.
+
 ### Budget
 
 A stopped turn still has to be paid for. We ask Claude Code to interrupt itself,

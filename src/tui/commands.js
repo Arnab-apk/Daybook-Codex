@@ -53,6 +53,16 @@ export const COMMANDS = [
     },
   },
   { name: 'skills', about: 'Rank the skills live, change them, find new ones', run: key('w') },
+  {
+    name: 'duel', hint: 'task, like T3', about: 'Let two skills build the same task, and keep the better one', run: (room, words) => {
+      if (words && !/^t\d+$/i.test(words)) return 'Say which task, like /duel T3.';
+      const i = room.engine.tasks.findIndex((t) => t.id === words.toUpperCase());
+      if (words && i < 0) return `There is no task ${words.toUpperCase()}.`;
+      if (words) room.taskAt = i;
+      return room.key({ name: 'd' });
+    },
+  },
+  { name: 'test', about: 'Test the app in a real browser. Uses no tokens', run: key('b') },
   { name: 'changes', about: 'See what an agent changed, and undo it', run: key('v') },
   { name: 'checks', about: 'Choose what must pass before a task is done', run: key('k') },
   {

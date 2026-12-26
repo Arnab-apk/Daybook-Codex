@@ -9,9 +9,11 @@ import { bars, drawKeys, HASTY } from './app.js';
 import { spin } from './art.js';
 import { clip, textWidth, wrap } from './canvas.js';
 import { Changes } from './changes.js';
+import { AppTest } from './apptest.js';
 import { Checks } from './checks.js';
 import { runCommand, suggest } from './commands.js';
 import { C, kitFor, wear } from './colour.js';
+import { DuelScreen } from './duel.js';
 import { Help } from './help.js';
 import { Input } from './input.js';
 import { League } from './league.js';
@@ -59,6 +61,7 @@ const ANSWERS = {
   unchecked: { title: 'is not checked yet', keys: [['y', 'run the checks'], ['n', 'drop the task']] },
   clash: { title: 'is done, but the project changed too', keys: [['y', 'let it merge both'], ['o', 'open its session'], ['n', 'drop its work']] },
   handin: { title: 'could not hand in its work', keys: [['y', 'try again'], ['n', 'drop its work']] },
+  pick: { title: 'and its rival are finished', keys: [['d', 'look and choose'], ['n', 'keep neither']] },
   signin: { title: 'needs you to sign in', keys: [['c', 'connect'], ['x', 'use the other one'], ['n', 'drop the task']] },
 };
 
@@ -111,7 +114,7 @@ export class Room {
   }
 
   moving() {
-    return Boolean(this.coach) || this.engine.working.length > 0 || this.cheers.size > 0 || Boolean(this.input);
+    return Boolean(this.coach) || this.engine.working.length > 0 || Boolean(this.engine.testing) || this.cheers.size > 0 || Boolean(this.input);
   }
 
   ticking() {
@@ -222,6 +225,8 @@ export class Room {
       case 'v': this.coach ? engine.say('In a real crew this shows every file it changed.') : this.app.open(new Changes(engine, { agent: agent.id })); break;
       case 'c': this.coach ? engine.say('In a real crew this connects your Claude and Codex accounts.') : this.connect(agent.harness); break;
       case 'k': this.coach ? engine.say('In a real crew this chooses what must pass before a task is done, such as npm test.') : this.app.open(new Checks(engine)); break;
+      case 'b': this.coach ? engine.say('In a real crew this tests your app in a real browser, without using tokens.') : this.app.open(new AppTest(engine)); break;
+      case 'd': this.coach ? engine.say('In a real crew this lets two skills build the same task, and keeps the better result.') : this.duel(); break;
       case 'l': this.coach ? engine.say('In a real crew this keeps part of your plan free for you.') : this.app.open(new Limits(engine)); break;
       case 'r': engine.recheck(agent.id); break;
       case 'i': this.coach ? engine.say('In a real crew this gives each task its own copy of the project.') : engine.toggleIsolate(); break;
@@ -233,6 +238,15 @@ export class Room {
       default:
     }
     this.coach?.key?.(key, this);
+  }
+
+  /** The screen of the duel, for the one that runs or for the chosen task. */
+  duel() {
+    const { engine } = this;
+    const running = Boolean(engine.duel);
+    const task = running ? null : engine.duelTask?.(this.task?.id);
+    if (!running && !task) return engine.say(engine.tasks.some((t) => t.status !== 'done') ? 'No task can start now, so there is nothing for a duel.' : 'A duel needs a task that is not done. Press p to plan.');
+    return this.app.open(new DuelScreen(engine, { task: task?.id }));
   }
 
   select(i) {
@@ -533,7 +547,7 @@ export class Room {
     let top = y + 1;
     if (h > 8) {
       const spent = [agent.cost && engine.meters.usd.show(agent.cost), agent.tokens && `${engine.meters.tokens.show(agent.tokens)} tokens`].filter(Boolean).join(', ');
-      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${agent.effort || agent.usedEffort ? `, ${agent.effort === 'auto' ? `auto${agent.usedEffort ? ` (${agent.usedEffort})` : ''}` : agent.effort ?? agent.usedEffort}` : ''}${agent.speed ? `, ${pace(agent.speed)}` : ''}${spent ? `, ${spent} so far` : ''}${agent.copy ? ', in its own copy' : ''}`, { fg: C.mist }, w);
+      canvas.text(x, top, `${HARNESSES[agent.harness].title}${agent.usedModel || agent.model ? `, ${modelName(agent.usedModel ?? agent.model)}` : ''}${agent.effort || agent.usedEffort ? `, ${agent.effort === 'auto' ? `auto${agent.usedEffort ? ` (${agent.usedEffort})` : ''}` : agent.effort ?? agent.usedEffort}` : ''}${agent.speed ? `, ${pace(agent.speed)}` : ''}${spent ? `, ${spent} so far` : ''}${engine.duel?.has(agent) ? ', in a skill duel' : agent.copy ? ', in its own copy' : ''}`, { fg: C.mist }, w);
       top += 2;
     }
     let bottom = y + h;
@@ -604,6 +618,7 @@ export class Room {
     const { engine, agent } = this;
     const waiting = engine.agents.filter((a) => a.ask);
     if (waiting.length) return { text: `${waiting.map((a) => a.title).join(' and ')} ${waiting.length === 1 ? 'needs' : 'need'} you.${agent.ask ? '' : ' Press Space to go there.'}`, fg: C.coral };
+    if (engine.testing) return { text: `Testing the app in a browser: ${engine.testing.now}. Uses no tokens. Press b to watch.`, fg: C.sky };
     if (engine.pause) return { text: engine.pause, fg: C.amber };
     if (!engine.tasks.length) return { text: engine.working.length ? 'The lead is planning.' : 'Start here: press p and say what the first version must do.', fg: C.chalk };
     const open = engine.tasks.filter((t) => t.status !== 'done').length;
@@ -611,9 +626,11 @@ export class Room {
     const ideas = engine.ideasForYou;
     if (open && engine.seeking) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Looking for skills that fit them. Press a to start without waiting.`, fg: C.sky };
     if (open && ideas) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. ${ideas === 1 ? 'There is 1 idea' : `There are ${ideas} ideas`} for better skills: press w to look, or a to start.`, fg: C.chalk };
-    if (open) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Press a to start, or Enter for just the chosen one.`, fg: C.chalk };
+    if (open) return { text: `${open} ${open === 1 ? 'task' : 'tasks'} to go. Press a to start, or Enter for just the chosen one.${engine.copies && !engine.duels?.length && !engine.tasks.some((t) => t.status === 'done') && engine.duelTask() ? ' d lets two skills compete on it.' : ''}`, fg: C.chalk };
+    const bugs = (engine.tested?.findings ?? []).filter((f) => !f.task).length;
+    if (bugs) return { text: `All tasks are done, but the app test found ${bugs} ${bugs === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.`, fg: C.coral };
     const proven = engine.checks?.length && engine.tasks.every((t) => engine.proof[t.id]?.ok);
-    return { text: `All done${proven ? ', and every task passed your checks' : ''}. Press v to see what changed, or p to plan more.`, fg: C.pitch };
+    return { text: `All done${proven ? ', and every task passed your checks' : ''}. ${engine.tested?.ok && engine.tested.actions ? 'The app test found nothing broken.' : 'Press b to test the app in a browser.'} v shows what changed, p plans more.`, fg: C.pitch };
   }
 
   footer(canvas, y, W, { t }) {
@@ -640,6 +657,8 @@ export class Room {
       ['m', 'message'],
       working && ['s', 'stop'],
       ['x', 'tool and model'],
+      !open && engine.tasks.length > 0 && ['b', 'test the app'],
+      engine.duel && ['d', 'the duel'],
       this.changed && ['v', 'changes'],
       ['/', 'commands'],
       ['←→', 'agent'],

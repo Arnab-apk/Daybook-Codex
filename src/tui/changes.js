@@ -7,8 +7,9 @@ import { spin } from './art.js';
 const STATUS = { new: ['+', C.pitch], deleted: ['−', C.coral], changed: ['~', C.amber] };
 
 export class Changes {
-  constructor(engine, { agent } = {}) {
-    Object.assign(this, { engine, file: 0, scroll: 0, sure: false, lines: null, seen: '' });
+  constructor(engine, { agent, look = false } = {}) {
+    // look: only to read, for work that is not decided yet.
+    Object.assign(this, { engine, look, file: 0, scroll: 0, sure: false, lines: null, seen: '' });
     const last = engine.changes.findLastIndex((c) => c.agent === agent);
     this.at = last >= 0 ? last : engine.changes.length - 1;
   }
@@ -63,7 +64,7 @@ export class Changes {
       case 'page-down': case ' ': this.scroll += 10; break;
       case 'wheel-up': this.scroll -= 3; break;
       case 'wheel-down': this.scroll += 3; break;
-      case 'u': this.sure = true; break;
+      case 'u': this.sure = !this.look; break;
       default:
     }
   }
@@ -120,6 +121,6 @@ export class Changes {
       return drawKeys(canvas, H - 1, [['y', change.undone ? 'yes, bring back' : 'yes, undo'], ['n', 'no']], 1, this.app);
     }
     if (engine.notice && Date.now() - engine.notice.at < 8000) canvas.text(3, H - 2, engine.notice.text, { fg: C.amber }, W - 14);
-    drawKeys(canvas, H - 1, [files.length > 1 && ['↑↓', 'file'], engine.changes.length > 1 && ['←→', 'other changes'], this.lines?.length > room && ['Space', 'scroll'], ['u', change.undone ? 'bring back' : 'undo'], ['Esc', 'back']], 1, this.app);
+    drawKeys(canvas, H - 1, [files.length > 1 && ['↑↓', 'file'], engine.changes.length > 1 && ['←→', 'other changes'], this.lines?.length > room && ['Space', 'scroll'], !this.look && ['u', change.undone ? 'bring back' : 'undo'], ['Esc', 'back']], 1, this.app);
   }
 }

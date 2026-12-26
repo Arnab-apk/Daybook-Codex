@@ -17,6 +17,9 @@ const fileFor = (dir, ending = 'json') => {
 /** Where the history of a project's files is kept. */
 export const historyDir = (dir) => fileFor(dir, 'git');
 
+/** Where the reports of the app tester go. */
+export const testsDir = (dir) => fileFor(dir, 'tests');
+
 export async function readRecord(dir) {
   try {
     const record = JSON.parse(await readFile(fileFor(dir), 'utf8'));

@@ -45,6 +45,14 @@ export function stopProgram(child, signal = 'SIGTERM') {
 
 // Closing the window must not leave agents behind that keep spending.
 const running = new Set();
+
+/** For a program that was started somewhere else: it ends when we do. */
+export function keepTrack(child) {
+  running.add(child);
+  child.on('close', () => running.delete(child));
+  child.on('error', () => running.delete(child));
+}
+
 process.on('exit', () => {
   for (const child of running) stopProgram(child);
 });

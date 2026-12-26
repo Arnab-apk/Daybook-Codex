@@ -1,7 +1,7 @@
 import { forecast, MODES } from './crew/policy.js';
 import { exportNotes } from './crew/memory.js';
 import { lines, report } from './crew/usage.js';
-import { readRecord } from './crew/record.js';
+import { readRecord, testsDir } from './crew/record.js';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,7 +18,7 @@ import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'tokens', 'cache', 'memory'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'test', 'tokens', 'cache', 'memory'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
@@ -35,6 +35,8 @@ ${bold('Commands')}
   open              Open the control room of the crew in this folder
   accounts          Connect Claude Code, Codex and other providers, and see
                     what is left
+  test              Use the app in this folder in a real browser and say what is
+                    broken. Free, no tokens. Works without a crew too
   scout "idea"      Only find skills that fit. Free, changes nothing
   tryout "idea"     Find skills and test them. Changes nothing
   use <card>        Set up a crew from a card: a file, a link or owner/repo
@@ -81,6 +83,11 @@ ${bold('Crew')}
                        are asked about them) or manual (you are asked about
                        every change). Default auto
 
+${bold('App test')}
+  --start <command>    How your app starts, like "npm run dev". It runs on your
+                       computer. Without it, you choose from what is found
+  --url <address>      Test an app that runs already, like http://localhost:3000
+
 ${bold('Other')}
   --plain              Simple text instead of the full-screen app
   --calm               No animations. CREWDRAFT_CALM=1 does the same
@@ -117,6 +124,8 @@ const OPTIONS = {
   switch: { type: 'boolean' },
   check: { type: 'string', multiple: true },
   repairs: { type: 'string' },
+  start: { type: 'string' },
+  url: { type: 'string' },
   'crew-model': { type: 'string' },
   effort: { type: 'string' },
   permission: { type: 'string', default: 'auto' },
@@ -388,6 +397,52 @@ async function useCommand(from, flags) {
   return setUp(flags.dir, { ...card.spec, idea: 'New project', name: 'new-project' }, card.picks, { ...flags, model: card.model, testedOn: card.harness });
 }
 
+/** Free, and without a crew. Ends with 1 when something is broken, so scripts can use it. */
+async function testCommand(flags) {
+  const { allGood, describeWalk, testApp } = await import('./apptest/index.js');
+  const { startIdeas, startWords } = await import('./apptest/serve.js');
+  const dir = path.resolve(flags.dir);
+  if (flags.start !== undefined && flags.url !== undefined) throw new UsageError('Use --start or --url, not both.');
+  if (flags.start !== undefined && (!flags.start.trim() || flags.start.length > 500 || /[\x00-\x1f\x7f]/.test(flags.start))) throw new UsageError('--start needs a command on one line, like --start "npm run dev".');
+  let how = flags.url !== undefined ? { url: flags.url } : flags.start !== undefined ? { command: flags.start } : null;
+  if (!how) {
+    const ideas = startIdeas(dir);
+    if (!ideas.length) throw new UsageError(`Nothing found in ${dir} that starts an app. Say how with --start "npm run dev", or --url http://localhost:3000 when it runs already.`);
+    // It runs something on your computer, so a script has to name it.
+    if (!isInteractive() || flags.json) throw new UsageError(`Say how the app starts. Found: ${ideas.map((i) => `--start ${JSON.stringify(i.command)}`).join(', ')}`);
+    say('CrewDraft fills in forms and presses buttons. Use test data and test keys, never a real database.');
+    const command = await choose('How does your app start? This runs on your computer.', [...ideas.map((i) => ({ value: i.command, label: `${clean(startWords(i.command))}${i.means ? dim(`  runs ${clean(i.means.replaceAll('\n', ', '))}`) : ''}` })), { value: null, label: 'Do not run anything' }], null);
+    if (!command) return say('Nothing was run.');
+    how = { command };
+  }
+  const stop = new AbortController();
+  const onInterrupt = () => (stop.signal.aborted ? process.exit(130) : stop.abort());
+  process.on('SIGINT', onInterrupt);
+  const bar = flags.json ? { update() {}, done() {} } : progress('Testing the app.');
+  let got;
+  try {
+    got = await testApp(how, { dir, out: path.join(testsDir(dir), 'cli'), signal: stop.signal, onStep: (now) => bar.update(`It ${clean(now)}`) });
+  } finally {
+    process.off('SIGINT', onInterrupt);
+    bar.done();
+  }
+  if (!got.ok) process.exitCode = 1;
+  if (flags.json) return say(JSON.stringify(got, null, 2));
+  const n = got.findings.length;
+  say(`\n${n ? red(bold(`${n} ${n === 1 ? 'thing is' : 'things are'} broken`)) : got.problem ? red('The test could not finish.') : (got.actions ? green : yellow)(bold(`${allGood(got)}.`))}`);
+  if (got.problem && !n) say(clean(got.problem));
+  if (got.pages.length) say(dim(describeWalk(got)));
+  got.findings.forEach((f, i) => {
+    say(`\n${bold(`${i + 1}. ${clean(f.title)}`)}`);
+    for (const line of f.detail.split('\n')) say(`   ${clean(line)}`);
+    f.steps.forEach((s, k) => say(dim(`   ${k + 1}) ${clean(s)}`)));
+  });
+  if (got.notes.length) say(`\n${bold('Not sure, so look yourself')}\n${got.notes.map((l) => `  ${clean(l)}`).join('\n')}`);
+  if (got.skipped.length) say(dim(`\nNever pressed, because it cannot be undone: ${got.skipped.map(clean).join(', ')}`));
+  if (got.report) say(`\nPictures and report: ${got.report}`);
+  if (got.ok) say(dim('This finds what is wrong in any app. It does not know what yours should do.'));
+}
+
 async function checkCommand(flags) {
   const card = await openCard(flags.dir);
   const states = await checkInstalled(flags.dir, card.picks);
@@ -445,6 +500,7 @@ export async function main(argv) {
   const [first, ...rest] = positionals;
   if (flags.plan && first !== 'tryout') throw new UsageError('Use --plan with crewdraft tryout "idea".');
   const isIdea = first && !COMMANDS.includes(first);
+  if (first !== 'test' && (flags.start !== undefined || flags.url !== undefined)) throw new UsageError('Use --start and --url with crewdraft test.');
   // The app needs a real terminal. Pipes, scripts and --yes get plain text.
   const full = isInteractive() && process.env.TERM !== 'dumb' && !flags.plain && !flags.yes && !flags.json;
   if (first === 'tour' || first === 'open' || first === 'accounts' || !first || (isIdea && full && flags.tryouts && positionals.join(' ').trim().includes(' '))) {
@@ -479,6 +535,10 @@ export async function main(argv) {
     return say(flags.json ? JSON.stringify(stats, null, 2) : lines(stats).join('\n'));
   }
   if (first === 'use') return useCommand(rest[0], flags);
+  if (first === 'test') {
+    if (rest.length) throw new UsageError('crewdraft test takes no idea. Say how the app starts with --start "npm run dev".');
+    return testCommand(flags);
+  }
   if (first === 'check') return checkCommand(flags);
   return ideaCommand(first, rest.join(' '), flags);
 }

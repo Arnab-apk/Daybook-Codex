@@ -10,6 +10,9 @@ import { changeMember, readMembers } from './shape.js';
 
 const cardFile = (dir) => path.join(dir, CARD_FILE);
 
+/** The skills one agent has, as its file says now. */
+export const skillsOf = async (dir, id) => (await readMembers(dir)).find((m) => m.id === id)?.skills ?? [];
+
 /** Changes the picks in crew.json and nothing else in it. */
 async function changeCard(dir, change) {
   const text = await readFile(cardFile(dir), 'utf8').catch(() => null);

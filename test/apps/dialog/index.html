@@ -1,0 +1,16 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Dialog</title>
+<h1>Trip money</h1>
+<div><input id=n placeholder="Friend's name"><button id=add disabled>Add</button></div><p id=pl></p>
+<button id=open>New expense</button><button id=again>Refresh</button><ul id=el></ul>
+<dialog id=box><form id=e><label>Description <input id=d></label><label>Amount <input id=a inputmode=decimal></label>
+<label>Paid by <select id=w><option value="">Choose</option></select></label><p id=err role=alert></p><button>Save</button></form></dialog>
+<script>
+// Friends get a new id each time, and the form lives in a dialog, as in many real apps.
+const $=i=>document.getElementById(i),P=new Map();
+$('n').oninput=()=>{$('add').disabled=!$('n').value.trim()};
+$('add').onclick=()=>{const id=crypto.randomUUID();P.set(id,$('n').value);$('w').append(new Option($('n').value,id));$('pl').textContent=[...P.values()].join(', ');$('n').value='';$('add').disabled=true};
+$('open').onclick=()=>$('box').show();
+$('e').onsubmit=ev=>{ev.preventDefault();const v=parseFloat($('a').value);
+if(!(v>0)||!P.has($('w').value)){$('err').textContent=v>0?'Who paid?':'Enter an amount above 0';return}
+const l=document.createElement('li');l.textContent=`${$('d').value} ₹${v.toFixed(2)} by ${P.get($('w').value)}`;$('el').append(l);$('err').textContent='';$('a').value='';$('box').close()};
+</script>
