@@ -114,6 +114,12 @@ function computer(t, { player = '', mac = false } = {}) {
 }
 const noFakes = { skip: process.platform === 'win32' };
 
+test('a computer that is too busy to start in time uses its own voice', noFakes, async (t) => {
+  const { voice, heard } = computer(t);
+  assert.equal(await voice.say('slow'), null);
+  assert.equal(heard(), 0);
+});
+
 test('the crew speaks with its own voice, and the bars follow it', noFakes, async (t) => {
   for (const mac of [false, true]) {
     const { voice, heard } = computer(t, { mac });

@@ -13,7 +13,7 @@ import { play, player } from './player.js';
 import { loud, RATE, wavFile } from './sound.js';
 
 const WORKER = fileURLToPath(new URL('./worker.js', import.meta.url));
-/** A computer that needs longer than this for the first sound is better off with its own voice. */
+/** A computer that needs longer than this before it can start is better off with its own voice. */
 const PATIENCE = 15_000;
 /** What it costs to have it, for everybody who is asked. */
 export const OFFER = `${megabytes()} MB, downloaded once from ${HOSTS.join(' and ')}`;
@@ -125,15 +125,13 @@ export class CrewVoice {
     signal?.addEventListener('abort', stop, { once: true });
     const next = async () => {
       while (!queue.length) await new Promise((resolve) => (wake = resolve));
-      const message = queue.shift();
-      if (message.sound) clearTimeout(late);
-      return message;
+      return queue.shift();
     };
     this.send({ id, text, voice });
     const out = player(this.platform, this.env).whole ? new Files(this, onLevel) : new Stream(this, onLevel);
     out.failed = (reason) => push({ error: reason });
     try {
-      const said = await this.pass(text, next, out);
+      const said = await this.pass(text, next, out, () => clearTimeout(late));
       this.failed = said === null && !out.heard;
       return this.failed ? null : Boolean(said);
     } finally {
@@ -148,7 +146,7 @@ export class CrewVoice {
   }
 
   /** Hands the sound on, once there is enough of it. */
-  async pass(text, next, out) {
+  async pass(text, next, out, started) {
     const ready = [];
     let have = 0;
     let first = null;
@@ -166,6 +164,7 @@ export class CrewVoice {
         const expected = Math.max(text.length / PACE, have + left / PACE);
         if (ready.length > 1 && have >= head({ expected, have, speed })) going = true;
       }
+      if (going || done) started();
       if (going || done) for (const { bytes, end: last } of ready.splice(0)) out.add(bytes, last);
       if (done) {
         // Either it ends, or you stop it, or the player gives up.

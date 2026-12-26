@@ -9,6 +9,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, text, voice, stop } = JSON.parse(line);
   if (stop) return void (stopped = stop);
   if (text === 'silence') return;
+  if (text === 'slow') return tell({ id, sound: piece.toString('base64'), left: 200 });
   if (text === 'break') process.exit(1);
   const all = text.split('. ');
   for (const [i] of all.entries()) {
