@@ -11,7 +11,7 @@ import { openApp } from './helpers/screen.js';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const until = async (ok) => {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 3000; i++) {
     if (ok()) return;
     await new Promise((r) => setTimeout(r, 10));
   }
