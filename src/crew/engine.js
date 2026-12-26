@@ -237,7 +237,9 @@ export class Engine extends EventEmitter {
       const { tasks, problems } = parseBoard(text);
       const known = new Set(this.agents.map((a) => a.id));
       for (const t of tasks) if (!known.has(t.owner)) problems.push(`${t.id} belongs to @${t.owner}, who is not in this crew`);
-      Object.assign(this, { tasks, problems, boardTime: statSync(this.boardFile).mtimeMs });
+      const time = statSync(this.boardFile).mtimeMs;
+      // The clock of a computer moves in steps, up to 16 ms on Windows. Another edit in the same step has the same time.
+      Object.assign(this, { tasks, problems, boardText: text, boardTime: time, boardNew: Math.abs(Date.now() - time) < 100 });
     } catch (error) {
       this.problems = [`crew/tasks.md cannot be read: ${error.code ?? error.message}`];
     }
@@ -252,8 +254,11 @@ export class Engine extends EventEmitter {
       // Reported by readBoard.
     }
     this.wake();
-    if (time === this.boardTime) return;
+    const same = time === this.boardTime;
+    if (same && !this.boardNew) return;
+    const before = this.boardText;
     this.readBoard();
+    if (same && this.boardText === before) return;
     this.changed();
     this.advance();
   }
