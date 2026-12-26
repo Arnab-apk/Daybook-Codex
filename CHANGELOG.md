@@ -16,6 +16,7 @@
 - `crewdraft test` does the same without a crew, in any web project. It ends with exit code 1 when something is broken, and `--json` is for scripts
 - `d` starts a skill duel on a real task: two agents build it, each in its own copy, with one skill of difference. Your checks decide, then the app test, then what it used. The better work goes into your project and its skill stays. The other result is kept under `v`. It costs about twice as much for that task, and you see the limit before it starts
 - `/test` and `/duel T1` do these as commands
+- An edit of `crew/tasks.md` that came at the same moment as the one before could be missed until the next edit
 
 ## 0.4.0
 

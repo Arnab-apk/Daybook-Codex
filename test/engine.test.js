@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +39,23 @@ async function crew(t, tasks, options = {}, env = {}) {
 test('reads the crew in a sensible order', async (t) => {
   const { engine } = await crew(t);
   assert.deepEqual(engine.agents.map((a) => a.title), ['Lead', 'Frontend', 'Backend', 'Tester', 'Shipper']);
+});
+
+test('sees an edit of the task list that has the same time as the one before', async (t) => {
+  const { engine } = await crew(t);
+  const now = new Date();
+  const put = async (text) => {
+    await writeFile(engine.boardFile, text);
+    await utimes(engine.boardFile, now, now); // As on a computer whose clock moves in big steps.
+    engine.refresh();
+  };
+  await put('- [ ] T1 @backend Tables\n');
+  await put('- [x] T1 @backend Tables\n');
+  assert.equal(engine.tasks[0].status, 'done');
+  let changes = 0;
+  engine.on('change', () => changes++);
+  engine.refresh();
+  assert.equal(changes, 0, 'the same text is no change');
 });
 
 test('plans, then runs every task in the right order', async (t) => {
