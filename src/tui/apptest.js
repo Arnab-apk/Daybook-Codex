@@ -2,7 +2,7 @@
 // it found. It runs a command on your computer, so you see it before you
 // choose it, like the checks.
 import { spawn } from 'node:child_process';
-import { describeWalk } from '../apptest/index.js';
+import { allGood, describeWalk } from '../apptest/index.js';
 import { findBrowser, NO_BROWSER } from '../apptest/browser.js';
 import { startWords } from '../apptest/serve.js';
 import { meaning } from '../crew/checks.js';
@@ -192,8 +192,8 @@ export class AppTest {
     }
     const bugs = tested.findings;
     const n = bugs.length;
-    const head = n ? `${n} ${n === 1 ? 'thing is' : 'things are'} broken` : tested.problem ? 'The test could not finish' : 'Nothing broken was found';
-    canvas.text(3, 3, head, { fg: n || tested.problem ? C.coral : C.pitch, bold: true }, W - 5);
+    const head = n ? `${n} ${n === 1 ? 'thing is' : 'things are'} broken` : tested.problem ? 'The test could not finish' : allGood(tested);
+    canvas.text(3, 3, head, { fg: n || tested.problem ? C.coral : tested.actions ? C.pitch : C.chalk, bold: true }, W - 5);
     let y = 4;
     if (tested.problem && !n) for (const line of wrap(tested.problem, w).slice(0, 4)) canvas.text(3, y++, line, { fg: C.chalk });
     if (tested.pages.length) canvas.text(3, y++, describeWalk(tested), { fg: C.grey }, W - 5);

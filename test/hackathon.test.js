@@ -275,6 +275,10 @@ test('sheet: yours is never replaced by the simple one, and neither is a good on
   await event.prepare();
   assert.equal(await read('crew/demo.md'), SHEET);
   assert.ok(simpleSheet(engine, event).includes('food waste app for hostels'));
+  const tested = { ok: true, findings: [], actions: 0 };
+  const sheet = (more) => simpleSheet({ dir: engine.dir, tasks: engine.tasks, app: engine.app, checks: engine.checks, proof: engine.proof, copies: engine.copies, tested: { ...tested, ...more } }, event);
+  assert.match(sheet({}), /could not press anything/);
+  assert.match(sheet({ actions: 3 }), /found nothing broken/);
 });
 
 test('crew: a sheet turn that failed is tried again as a sheet, not as a plan', async (t) => {

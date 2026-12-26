@@ -42,7 +42,7 @@ export function simpleSheet(engine, event) {
   const done = tasks.filter((t) => t.status === 'done');
   const open = tasks.filter((t) => !['done', 'cut'].includes(t.status));
   const start = !app ? 'Write here how the app starts.' : app.command.startsWith('files:') ? `Open the page in the folder ${line(app.command.slice(6))}.` : `Start the app: \`${line(app.command)}\``;
-  const test = !tested ? 'The app was not tested in a browser. Press b in CrewDraft to do that.' : tested.findings.length ? `The last app test found ${tested.findings.length} ${tested.findings.length === 1 ? 'problem' : 'problems'}. Stay away from ${tested.findings.length === 1 ? 'it' : 'them'} on stage:\n${list(tested.findings.map((f) => f.title))}` : tested.problem ? 'The last app test could not finish.' : 'The last app test found nothing broken.';
+  const test = !tested ? 'The app was not tested in a browser. Press b in CrewDraft to do that.' : tested.findings.length ? `The last app test found ${tested.findings.length} ${tested.findings.length === 1 ? 'problem' : 'problems'}. Stay away from ${tested.findings.length === 1 ? 'it' : 'them'} on stage:\n${list(tested.findings.map((f) => f.title))}` : tested.problem ? 'The last app test could not finish.' : tested.actions ? 'The last app test found nothing broken.' : 'The last app test could not press anything, so try the app yourself.';
   const show = works.length ? works : must;
   return `# Demo: ${line(title)}
 

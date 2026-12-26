@@ -85,6 +85,8 @@ function tester() {
       const field = mine.find((f) => TEXT.includes(f.kind));
       if (field && !list.some((c) => c.kind === 'button' && formOf(c.el) === form)) out.push({ key: `enter|${field.label}|1`, kind: 'enter', label: field.label, field: field.key, disabled: false, form: true, fields: mine.map((f) => f.key) });
     }
+    // A field on its own, as in many to-do lists, may also wait for Enter.
+    for (const f of fields) if (TEXT.includes(f.kind) && f.el.localName !== 'textarea' && !formOf(f.el)) out.push({ key: `enter|${f.label}|${f.nth}`, kind: 'enter', label: f.label, nth: f.nth, field: f.key, disabled: false, form: false, alone: true, fields: [f.key] });
     return out;
   };
   const get = (key) => {

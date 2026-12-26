@@ -6,6 +6,9 @@ export function describeWalk({ pages, actions, tried, ms }) {
   return `${many(pages.length, 'page')}, ${many(actions, 'press', 'presses')} and ${many(tried, 'try', 'tries')} with difficult input in ${Math.round(ms / 1000)}s`;
 }
 
+/** The headline when nothing was wrong. It says so when there was nothing to use. */
+export const allGood = ({ actions }) => (actions ? 'Nothing broken was found' : 'Nothing looks broken, but it could not press anything');
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const STYLE = `
@@ -22,7 +25,7 @@ img{display:block;max-width:100%;max-height:520px;border:1px solid var(--line);b
 export function report(result, { pictures = [], taken = [], at = new Date() } = {}) {
   const src = new Map(pictures.map((p) => [p.file, `data:image/jpeg;base64,${p.data.toString('base64')}`]));
   const n = result.findings.length;
-  const head = n ? `<h1 class="bad">${n} ${n === 1 ? 'thing is' : 'things are'} broken</h1>` : result.problem ? '<h1>The test could not finish</h1>' : '<h1 class="good">Nothing broken was found</h1>';
+  const head = n ? `<h1 class="bad">${n} ${n === 1 ? 'thing is' : 'things are'} broken</h1>` : result.problem ? '<h1>The test could not finish</h1>' : `<h1${result.actions ? ' class="good"' : ''}>${allGood(result)}</h1>`;
   const bugs = result.findings.map((f, i) => `<article><h3>${i + 1}. ${esc(f.title)}</h3><pre>${esc(f.detail)}</pre>${f.steps?.length ? `<p class="soft">How to see it:</p><ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${src.has(f.shot) ? `<img alt="The page when this was found" src="${src.get(f.shot)}">` : ''}</article>`).join('');
   const shown = new Set(result.findings.map((f) => f.shot));
   const rest = taken.filter((p) => !shown.has(p.file) && src.has(p.file));

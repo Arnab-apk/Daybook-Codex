@@ -8,7 +8,7 @@ import { Explorer } from './explore.js';
 import { report } from './report.js';
 import { isLocal, startApp } from './serve.js';
 
-export { describeWalk } from './report.js';
+export { allGood, describeWalk } from './report.js';
 
 const KEEP = 4;
 

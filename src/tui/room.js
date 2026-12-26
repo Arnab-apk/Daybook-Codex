@@ -666,8 +666,8 @@ export class Room {
     const bugs = (engine.tested?.findings ?? []).filter((f) => !f.task).length;
     if (bugs) return { text: `All tasks are done, but the app test found ${bugs} ${bugs === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.`, fg: C.coral };
     const proven = engine.checks?.length && engine.tasks.every((t) => t.status === 'cut' || engine.proof[t.id]?.ok);
-    if (event) return { text: `All done, with ${span(event.left)} left. ${event.sheet && !event.stale ? 'Press h, read the demo sheet and practise.' : 'Press h to get the demo sheet ready.'}${engine.tested?.ok ? '' : ' b tests the app in a browser.'}`, fg: C.pitch };
-    return { text: `All done${proven ? ', and every task passed your checks' : ''}. ${engine.tested?.ok ? 'The app test found nothing broken.' : 'Press b to test the app in a browser.'} v shows what changed, p plans more.`, fg: C.pitch };
+    if (event) return { text: `All done, with ${span(event.left)} left. ${event.sheet && !event.stale ? 'Press h, read the demo sheet and practise.' : 'Press h to get the demo sheet ready.'}${engine.tested?.ok && engine.tested.actions ? '' : ' b tests the app in a browser.'}`, fg: C.pitch };
+    return { text: `All done${proven ? ', and every task passed your checks' : ''}. ${engine.tested?.ok && engine.tested.actions ? 'The app test found nothing broken.' : 'Press b to test the app in a browser.'} v shows what changed, p plans more.`, fg: C.pitch };
   }
 
   footer(canvas, y, W, { t }) {
