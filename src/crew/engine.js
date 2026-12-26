@@ -5,7 +5,7 @@ import { mergeUsage } from './usage.js';
 // Runs a crew: who does what, what it costs and who is waiting for a person.
 // Knows nothing about screens. The control room draws whatever this says.
 import { EventEmitter } from 'node:events';
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { crewText, ROLES } from '../draft.js';
@@ -217,29 +217,28 @@ export class Engine extends EventEmitter {
     return this;
   }
 
-  readBoard() {
+  readBoard({ onlyIfChanged = false } = {}) {
     try {
       const text = readFileSync(this.boardFile, 'utf8');
+      // Rapid writes can have the same timestamp and size, especially on Windows.
+      if (onlyIfChanged && text === this.boardText) return false;
       const { tasks, problems } = parseBoard(text);
       const known = new Set(this.agents.map((a) => a.id));
       for (const t of tasks) if (!known.has(t.owner)) problems.push(`${t.id} belongs to @${t.owner}, who is not in this crew`);
-      Object.assign(this, { tasks, problems, boardTime: statSync(this.boardFile).mtimeMs });
+      Object.assign(this, { tasks, problems, boardText: text });
     } catch (error) {
-      this.problems = [`crew/tasks.md cannot be read: ${error.code ?? error.message}`];
+      const problem = `crew/tasks.md cannot be read: ${error.code ?? error.message}`;
+      if (onlyIfChanged && this.boardText === undefined && this.problems[0] === problem) return false;
+      this.boardText = undefined;
+      this.problems = [problem];
     }
+    return true;
   }
 
   /** Picks up edits made by people or agents. Call it now and then. */
   refresh() {
-    let time = 0;
-    try {
-      time = statSync(this.boardFile).mtimeMs;
-    } catch {
-      // Reported by readBoard.
-    }
     this.wake();
-    if (time === this.boardTime) return;
-    this.readBoard();
+    if (!this.readBoard({ onlyIfChanged: true })) return;
     this.changed();
     this.advance();
   }

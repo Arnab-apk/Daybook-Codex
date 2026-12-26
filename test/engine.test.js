@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +39,28 @@ async function crew(t, tasks, options = {}, env = {}) {
 test('reads the crew in a sensible order', async (t) => {
   const { engine } = await crew(t);
   assert.deepEqual(engine.agents.map((a) => a.title), ['Lead', 'Frontend', 'Backend', 'Tester', 'Shipper']);
+});
+
+test('board refresh notices same-size edits with identical timestamps and skips unchanged text', async (t) => {
+  const { engine } = await crew(t, null, { history: false });
+  const edit = async (title) => {
+    await writeFile(engine.boardFile, `- [ ] T1 @backend ${title}\n`);
+    await utimes(engine.boardFile, 1700000000, 1700000000);
+  };
+  await edit('First');
+  engine.readBoard();
+  await edit('Other');
+  engine.refresh();
+  assert.equal(engine.tasks[0].title, 'Other');
+  const tasks = engine.tasks;
+  engine.refresh();
+  assert.equal(engine.tasks, tasks);
+  await rm(engine.boardFile);
+  engine.refresh();
+  assert.match(engine.problems[0], /cannot be read/);
+  await edit('Other');
+  engine.refresh();
+  assert.deepEqual(engine.problems, []);
 });
 
 test('plans, then runs every task in the right order', async (t) => {
