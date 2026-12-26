@@ -317,7 +317,7 @@ crewdraft test --start "npm run dev"
 crewdraft test --url http://localhost:3000  # it runs already
 ```
 
-CrewDraft opens your app in Chrome, Edge, Chromium or Brave, in a window you do not see and with an empty profile. It opens the pages, fills in the forms, presses the buttons and looks at each page as a phone shows it. Then it does the same again with harder input: 1,200 with a comma, HTML in a name, and nothing at all. It takes one or two minutes and **no tokens**, because no model is asked.
+CrewDraft opens your app in Chrome, Edge, Chromium or Brave, in a window you do not see and with an empty profile. It opens the pages, fills in the forms, presses the buttons (or Enter) and looks at each page as a phone shows it. Then it does the same again with harder input: 1,200 with a comma, HTML in a name, and nothing at all. It takes one or two minutes and **no tokens**, because no model is asked.
 
 It finds what is wrong in any app:
 

@@ -271,6 +271,7 @@ export class Explorer {
     } finally {
       await page?.close();
     }
+    if (!this.actions && this.pages.length) this.note('It found no button or form that it could use, so it only looked at the pages. Try the app yourself.');
     if (this.late) this.note(`It stopped after ${Math.round(this.limit / 1000)} seconds. Some of the app was not tried.`);
     return this;
   }
@@ -319,9 +320,10 @@ export class Explorer {
     const times = new Map();
     const dull = new Set(); // Did nothing, so it gets a second chance after the others.
     const sleeping = new Set();
+    const used = new Set(); // Fields that a button took, so they need no Enter.
     for (let n = 0; n < MOST_ACTIONS; n++) {
       const look = await this.look(page);
-      const usable = look.controls.filter((c) => (c.kind === 'button' || c.kind === 'enter') && !sleeping.has(c.key));
+      const usable = look.controls.filter((c) => (c.kind === 'button' || c.kind === 'enter') && !sleeping.has(c.key) && !(c.alone && used.has(c.field)));
       const free = usable.filter((c) => {
         if (c.kind === 'button' && (CAREFUL.test(c.label) || ELSEWHERE.test(c.label))) {
           if (c.label) this.skipped.add(c.label);
@@ -363,12 +365,13 @@ export class Explorer {
       await this.judge(page, got.after);
       if (got.same && !got.busy) {
         dull.add(control.key);
-        if (turn || !control.fields.length) if (!SILENT.test(name) && known === this.findings.length) this.note(`Nothing visible happened after a press on ${quote(name, 60)} on ${where}.`);
+        if (turn || !control.fields.length) if (!SILENT.test(name) && !control.alone && known === this.findings.length) this.note(`Nothing visible happened after a press on ${quote(name, 60)} on ${where}.`);
         this.trail.pop();
         this.keepFills(fills);
         continue;
       }
       dull.delete(control.key);
+      if (control.kind === 'button') for (const { field, value } of fills) if (!got.after.controls.some((c) => c.key === field.key && c.value === value)) used.add(field.key);
       collect(got.after);
       const { origin } = new URL(got.after.url);
       if (origin !== this.origin || pathOf(got.after.url) !== pathOf(got.from.url)) {

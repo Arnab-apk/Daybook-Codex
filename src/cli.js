@@ -399,7 +399,7 @@ async function useCommand(from, flags) {
 
 /** Free, and without a crew. Ends with 1 when something is broken, so scripts can use it. */
 async function testCommand(flags) {
-  const { describeWalk, testApp } = await import('./apptest/index.js');
+  const { allGood, describeWalk, testApp } = await import('./apptest/index.js');
   const { startIdeas, startWords } = await import('./apptest/serve.js');
   const dir = path.resolve(flags.dir);
   if (flags.start !== undefined && flags.url !== undefined) throw new UsageError('Use --start or --url, not both.');
@@ -429,7 +429,7 @@ async function testCommand(flags) {
   if (!got.ok) process.exitCode = 1;
   if (flags.json) return say(JSON.stringify(got, null, 2));
   const n = got.findings.length;
-  say(`\n${n ? red(bold(`${n} ${n === 1 ? 'thing is' : 'things are'} broken`)) : got.problem ? red('The test could not finish.') : green(bold('Nothing broken was found.'))}`);
+  say(`\n${n ? red(bold(`${n} ${n === 1 ? 'thing is' : 'things are'} broken`)) : got.problem ? red('The test could not finish.') : (got.actions ? green : yellow)(bold(`${allGood(got)}.`))}`);
   if (got.problem && !n) say(clean(got.problem));
   if (got.pages.length) say(dim(describeWalk(got)));
   got.findings.forEach((f, i) => {

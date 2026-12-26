@@ -124,6 +124,21 @@ test('an amount that is refused, or where a comma cannot be typed, is no bug', b
   assert.deepEqual(number.findings, []);
 });
 
+test('uses a field that waits for Enter, and says so when there is nothing to use', browser, async (t) => {
+  const dir = await folder(t, {
+    'todo/index.html': `<!doctype html><input id="n" placeholder="What needs to be done?"><ul id="l"></ul><script>n.onkeydown=e=>{if(e.key==='Enter'&&n.value){l.innerHTML+='<li>'+n.value+'</li>';n.value=''}}</script>`,
+    'plain/index.html': '<!doctype html><h1>Hello</h1>',
+    'near/index.html': `<!doctype html><div><input id="n" placeholder="Name"><button onclick="l.append(n.value+' ');n.value=''">Add</button></div><p id="l"></p>`,
+  });
+  const [todo, plain, near] = await Promise.all(['todo', 'plain', 'near'].map((n) => run(t, path.join(dir, n))));
+  assert.deepEqual(todo.findings.map((f) => f.kind), ['markup'], JSON.stringify(todo, null, 1));
+  assert.match(todo.findings[0].steps.at(-1), /Press Enter$/);
+  assert.equal(plain.actions, 0);
+  assert.match(plain.notes[0], /only looked/);
+  assert.match(await readFile(plain.report, 'utf8'), /could not press anything/);
+  assert.deepEqual([near.findings, near.actions], [[], 2], 'the button is enough, so Enter is not tried too');
+});
+
 test('without a browser it says what to install', async (t) => {
   const old = process.env.CREWDRAFT_BROWSER;
   process.env.CREWDRAFT_BROWSER = path.join(APPS, 'no-such-browser');

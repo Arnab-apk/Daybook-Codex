@@ -630,7 +630,7 @@ export class Room {
     const bugs = (engine.tested?.findings ?? []).filter((f) => !f.task).length;
     if (bugs) return { text: `All tasks are done, but the app test found ${bugs} ${bugs === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.`, fg: C.coral };
     const proven = engine.checks?.length && engine.tasks.every((t) => engine.proof[t.id]?.ok);
-    return { text: `All done${proven ? ', and every task passed your checks' : ''}. ${engine.tested?.ok ? 'The app test found nothing broken.' : 'Press b to test the app in a browser.'} v shows what changed, p plans more.`, fg: C.pitch };
+    return { text: `All done${proven ? ', and every task passed your checks' : ''}. ${engine.tested?.ok && engine.tested.actions ? 'The app test found nothing broken.' : 'Press b to test the app in a browser.'} v shows what changed, p plans more.`, fg: C.pitch };
   }
 
   footer(canvas, y, W, { t }) {

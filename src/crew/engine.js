@@ -1157,7 +1157,7 @@ export class Engine extends EventEmitter {
     this.tested = { ...result, at: Date.now() };
     await this.save();
     const n = result.findings.length;
-    this.say(n ? `The app test found ${n} ${n === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.` : result.problem ? `The app test could not finish: ${result.problem} Press b to look.` : `The app test found nothing broken${alone ? '. Every task is done' : ''}.`);
+    this.say(n ? `The app test found ${n} ${n === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.` : result.problem ? `The app test could not finish: ${result.problem} Press b to look.` : `The app test ${result.actions ? 'found nothing broken' : 'saw nothing broken, but it could not press anything'}${alone ? '. Every task is done' : ''}.`);
     this.emit('tested');
     return true;
   }
