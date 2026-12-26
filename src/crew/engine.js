@@ -833,6 +833,12 @@ export class Engine extends EventEmitter {
     const agent = this.agent(id);
     if (this.duel?.has(agent)) return `${agent.title} is in a skill duel. Its skills stay as they are until that ends.`;
     if (agent.status === 'working') return `${agent.title} is busy. Wait, or stop it with s.`;
+    return this.swap(agent, skill, on);
+  }
+
+  /** Does it, without asking whether the agent is free. A duel that ends uses this too. */
+  async swap(agent, skill, on) {
+    const { id } = agent;
     const problem = await (on ? giveSkill(this.dir, id, skill) : takeSkill(this.dir, id, skill.name)).catch((error) => error.message);
     if (problem) return problem;
     for (const m of await readMembers(this.dir)) Object.assign(this.agent(m.id) ?? {}, { skills: m.skills });

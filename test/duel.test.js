@@ -204,7 +204,7 @@ test('a skill that you changed yourself stops the duel before it costs anything'
 });
 
 test('screen: shows both sides and the cost before anything starts, and the choice at the end', async (t) => {
-  const { engine, turns, read } = await scriptedCrew(t, TASKS, sides(write('a\n'), write('b\n')));
+  const { engine, turns, read, status } = await scriptedCrew(t, TASKS, sides(write('a\n'), write('b\n')));
   const { app, until, type, screen, resize } = openApp(t, { calm: true });
   app.open(new Room(engine));
   await until('d lets two skills compete');
@@ -238,6 +238,10 @@ test('screen: shows both sides and the cost before anything starts, and the choi
   type('\x1b');
   await until('Which one do you want');
   type('2');
+  // It stays busy until its work is in the project, so that nothing else starts with it.
+  const early = [];
+  engine.on('change', () => engine.duels.length && status('T1') !== 'done' && early.push(engine.agent('backend').status));
   await until(() => engine.duels.length === 1 && !engine.working.length);
   assert.equal(await read('out.txt'), 'b\n');
+  assert.ok(early.length && early.every((s) => s === 'working'), early.join());
 });

@@ -308,15 +308,16 @@ export class Duel {
       agent.feed.push(...rival.feed.slice(-20));
       agent.since = spent;
     } else agent.since = (agent.sinceDuel ?? 0) + extra;
+    // Busy from here on, so that nothing else starts with it before its work is in the project.
+    Object.assign(agent, { status: 'working', ask: null, startedAt: Date.now() });
     this.remove();
     engine.duels = [...engine.duels, row].slice(-KEEP);
     if (winner === rival) {
-      for (const skill of drop) await this.settleSkill(await engine.equip(agent.id, { name: skill }, false));
-      if (give) await this.settleSkill(await engine.equip(agent.id, give, true));
+      for (const skill of drop) await this.settleSkill(await engine.swap(agent, { name: skill }, false));
+      if (give) await this.settleSkill(await engine.swap(agent, give, true));
     }
     engine.log(agent, 'you', `The duel is over. ${winner.title} won with ${name(winner)}, because ${why}.`);
     engine.say(`${winner.title} won the duel with ${name(winner)}: ${why}. The other result is under v.`);
-    Object.assign(agent, { status: 'working', ask: null, startedAt: Date.now() });
     await engine.settle(agent, { kind: 'done', text });
   }
 
