@@ -16,9 +16,12 @@ import { planHeats, preview, runHeats } from './tryout/heats.js';
 import { RUNNERS } from './tryout/runners.js';
 import { loadTasks } from './tryout/tasks.js';
 import { buildSpec, defaultStack, detectExtras, detectKind, KINDS, NEEDS, STACKS } from './spec.js';
+import { crewVoice, sayAloud } from './voice.js';
+import { OFFER } from './speech/crew.js';
+import { removeVoice } from './speech/files.js';
 import { bold, chooseMany, choose, clean, confirm, cyan, dim, green, isInteractive, progress, red, say, table, yellow } from './ui.js';
 
-const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'test', 'tokens', 'cache', 'memory'];
+const COMMANDS = ['scout', 'tryout', 'use', 'check', 'tour', 'open', 'accounts', 'test', 'tokens', 'cache', 'memory', 'voice'];
 
 const HELP = `
 ${bold('crewdraft')}  Skills try out. The best ones make your AI crew.
@@ -37,6 +40,8 @@ ${bold('Commands')}
                     what is left
   test              Use the app in this folder in a real browser and say what is
                     broken. Free, no tokens. Works without a crew too
+  voice             Get a natural voice for the crew, and hear it. Free.
+                    voice remove deletes it again
   scout "idea"      Only find skills that fit. Free, changes nothing
   tryout "idea"     Find skills and test them. Changes nothing
   use <card>        Set up a crew from a card: a file, a link or owner/repo
@@ -316,6 +321,37 @@ async function setUp(dir, spec, picks, flags) {
   say(`\n${bold('Next')}\n  ${flags.dir === '.' ? '' : `cd ${clean(flags.dir)} && `}claude\n  then type ${bold('/crew-lead')}, or run ${bold('crewdraft')} for the control room`);
 }
 
+async function voiceCommand(rest, flags) {
+  if (rest.length > 1 || (rest[0] && rest[0] !== 'remove')) throw new UsageError('Use crewdraft voice or crewdraft voice remove.');
+  const natural = crewVoice();
+  if (rest[0]) {
+    removeVoice(natural.dir);
+    return say("The natural voice is gone. The crew uses your computer's own voice again.");
+  }
+  if (!natural.installed()) {
+    say(`The natural voice is ${OFFER}.\nIt works on this computer, without internet, and nothing the crew says is sent anywhere.`);
+    if (!flags.yes && !(isInteractive() && (await confirm('Download it now?', true)))) return say('Nothing was downloaded. To say yes right away: crewdraft voice --yes');
+    const bar = progress('Getting the voice.');
+    const stop = new AbortController();
+    const cancel = () => stop.abort();
+    process.once('SIGINT', cancel);
+    try {
+      await natural.get({ signal: stop.signal, onProgress: (part) => bar.update(`${Math.floor(part * 100)}%`) });
+    } catch (error) {
+      if (stop.signal.aborted) return say('Stopped. What was complete is kept, so the next time is shorter.');
+      throw new UsageError(`The voice could not be downloaded: ${error.message} Run it again to go on.`);
+    } finally {
+      bar.done();
+      process.off('SIGINT', cancel);
+    }
+    say(green('The natural voice is here.'));
+  }
+  if (flags.mute) return undefined;
+  const heard = await sayAloud('Hi, I am the lead of your crew. This is how I sound.', { natural }) && !natural.failed;
+  if (heard) await sayAloud('And this is how the rest of the crew sounds.', { natural, voice: 1 });
+  return say(heard ? 'The crew talks like this now. In the control room, Ctrl+T or /talk lets you hear it.' : yellow('It could not be played here. Is there a speaker, and is this your own computer? On Linux it needs paplay or aplay.'));
+}
+
 async function ideaCommand(command, idea, flags) {
   const options = tryoutOptions(flags);
   if (options.harness === 'codex' && flags.budget !== undefined && flags['token-budget'] === undefined && (command === 'tryout' || flags.tryouts)) throw new UsageError('Codex counts tokens, not dollars. Use --token-budget, like --token-budget 2M.');
@@ -540,5 +576,6 @@ export async function main(argv) {
     return testCommand(flags);
   }
   if (first === 'check') return checkCommand(flags);
+  if (first === 'voice') return voiceCommand(rest, flags);
   return ideaCommand(first, rest.join(' '), flags);
 }

@@ -161,7 +161,7 @@ export class Room {
       const { ask, title } = agent;
       const reply = this.asked.delete(agent.id) && !ask && agent.feed.findLast((f) => f.kind === 'text')?.text.split('\n').filter((line) => !ENDING.test(line)).join('\n').trim();
       const text = !ask ? reply || now.text : ask.kind === 'question' ? ask.text : ['permission', 'newcheck'].includes(ask.kind) ? `${title} wants your OK. Read it on the screen first.` : `${title} ${(ANSWERS[ask.kind] ?? ANSWERS.stopped).title}.`;
-      this.app.tell?.({ who: agent.id, title, text, voice: i, colour: kitFor(agent.id).shirt, still: () => !ask || agent.ask === ask });
+      this.app.tell?.({ who: agent.id, title, text, voice: i, colour: kitFor(agent.id).shirt, still: () => !ask || agent.ask === ask, note: (why) => why && this.engine.say(why) });
     });
   }
 

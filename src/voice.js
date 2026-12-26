@@ -1,12 +1,16 @@
 // Talking with the crew. CrewDraft never records you: the dictation that is
 // built into your computer writes down your words, and we only read how loud
-// the microphone is, for the bars. Agents answer with the computer's own voice,
-// so it costs nothing and nothing is sent anywhere by us.
+// the microphone is, for the bars. Agents answer with the crew's voice when you
+// downloaded it, and with the computer's own voice otherwise. Both work on this
+// computer, so it costs nothing and nothing is sent anywhere by us.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { find } from './harness/process.js';
+import { CrewVoice } from './speech/crew.js';
+import { powershell } from './speech/player.js';
+import { loud } from './speech/sound.js';
 
 /** Presses Windows + H, which opens voice typing for the window you are in. */
 export const WINDOWS_H = `$k = Add-Type -PassThru -Name Keys -Namespace CrewDraft -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
@@ -66,7 +70,6 @@ $player.Load()
 $player.PlaySync()
 `;
 
-const powershell = (env) => path.win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const shell = (script, { env = process.env, signal, more = {} } = {}) => spawn(powershell(env), ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], signal, env: { ...env, ...more } });
 
 /** Calls `each` with every line, and resolves when the program ends. */
@@ -118,15 +121,7 @@ export function loudness(wav) {
     if (id === 'fmt ') format = { kind: wav.readUInt16LE(at + 8), channels: wav.readUInt16LE(at + 10), rate: wav.readUInt32LE(at + 12), bits: wav.readUInt16LE(at + 22) };
     if (id === 'data') {
       if (!format || format.bits !== 16 || !format.channels || !format.rate) return [];
-      const step = Math.floor(format.rate / 20) * format.channels;
-      const levels = [];
-      for (let from = at + 8; from + 2 <= at + 8 + size; from += step * 2) {
-        let sum = 0;
-        let n = 0;
-        for (let i = from; i + 2 <= Math.min(from + step * 2, at + 8 + size); i += 2, n++) sum += (wav.readInt16LE(i) / 32768) ** 2;
-        levels.push(Math.min(1, Math.sqrt(sum / Math.max(1, n)) * 3));
-      }
-      return levels;
+      return loud(wav.subarray(at + 8, at + 8 + size), Math.floor(format.rate / 20) * format.channels);
     }
     at += 8 + size + (size % 2);
   }
@@ -150,15 +145,24 @@ function mouth(platform, wav, env) {
   return maker && player ? { make: [maker, ['--stdin', '-w', wav]], play: [player, [wav]] } : null;
 }
 
+let crew = null;
+/** The crew's voice on this computer. One for the whole program, because it is big. */
+export const crewVoice = () => (crew ??= new CrewVoice());
+
 /**
- * Reads text aloud. onLevel follows the sound while it plays. Where there is
+ * Reads text aloud, with the crew's voice when it is here. onLevel follows the sound while it plays. Where there is
  * more than one voice, `voice` is a number that picks one. Resolves with true
  * when it was said to the end, and false when it was stopped or cannot be.
  */
-export async function sayAloud(text, { platform = process.platform, env = process.env, onLevel = () => {}, signal, voice = 0 } = {}) {
+export async function sayAloud(text, { platform = process.platform, env = process.env, onLevel = () => {}, signal, voice = 0, natural = crewVoice() } = {}) {
   const words = speakable(text);
   // Over SSH it would talk in an empty room.
   if (!words || signal?.aborted || env.SSH_CONNECTION || env.SSH_TTY) return false;
+  if (natural?.ready) {
+    const said = await natural.say(words, { voice, onLevel, signal });
+    if (said !== null) return said;
+    if (signal?.aborted) return false;
+  }
   const dir = mkdtempSync(path.join(tmpdir(), 'crewdraft-say-'));
   const wav = path.join(dir, 'say.wav');
   let timer;

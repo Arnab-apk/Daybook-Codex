@@ -236,7 +236,8 @@ Press `Ctrl+T` in any text field to speak. In the control room it opens a messag
 
 - **Your words:** CrewDraft does not record you. It uses the dictation of your computer. On Windows it opens voice typing for you, which needs the internet and sends your voice to Microsoft. On a Mac, press your dictation key when it asks.
 - **Your bars:** they show how loud your microphone really is, which Windows tells without giving the sound away. macOS and Linux do not tell, so there you see bars only when an agent talks.
-- **Their voice:** it comes with your computer, so it is free and works offline. On Linux it needs `espeak-ng`.
+- **Their voice:** `crewdraft voice`, or `/natural` in the control room, gets a natural voice for the crew: 153 MB, downloaded once, and only after you say yes. It is the same voice on every computer. It is made on yours, so it is free, works offline and sends nothing. The Lead has one voice and the rest of the crew another. `crewdraft voice remove` deletes it.
+- **Without that download** they use the voice that comes with your computer. On Linux that needs `espeak-ng`.
 - **Nothing happens by ear:** nothing is sent until you press `Enter`, and spoken words can never answer an agent's question. When an agent wants to run something, it says so, and you read it on the screen. While an agent talks, what the microphone hears is left out.
 
 ### Use it without a subscription
@@ -456,6 +457,7 @@ crewdraft "food waste app for hostels" --no-tryouts --yes   # pick by match, fre
 crewdraft use owner/repo                                    # set up someone else's crew
 crewdraft check                                             # did any skill change since?
 crewdraft accounts                                          # connect, and see what is left
+crewdraft voice                                             # a natural voice for the crew
 crewdraft test --start "npm run dev"                        # use the app and find bugs, free
 ```
 
@@ -556,6 +558,7 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 - The crew works in your project. `y` allows exactly the action you see and nothing more. Codex also stays in its sandbox: it writes in the project folder only and has no network. A step that needs more is reviewed first.
 - OpenCode has no sandbox. Commands it runs can do what you can do, so CrewDraft allows only a short list of them without asking.
 - The app test runs the start command that you chose, on your computer and outside any sandbox. It asks again when what it runs changes, uses an empty browser profile, and only opens addresses on your own computer.
+- The natural voice is downloaded only after you say yes, at fixed versions, and a file is only kept when its fingerprint is the one CrewDraft knows. After that it works without internet.
 - You sign in on each tool's own page, or give your key to the tool itself. CrewDraft never sees a password or a key.
 - To undo changes, CrewDraft keeps copies of your project's files in its cache folder on your computer. It leaves out `.env` files and everything in `.gitignore`.
 
@@ -568,6 +571,10 @@ No scanner catches everything. Read what you install.
 - The app test is for web apps. It does not test phone apps, command line tools or what is behind a login with your own account.
 - No public results table yet. Yours stays on your computer.
 - Agents stop when you quit. They do not run in the background.
+
+## Credits
+
+The natural voice is [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) by Kyutai, in the [ONNX version](https://huggingface.co/KevinAHM/pocket-tts-onnx) by KevinAHM, both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Lead is the voice of Alba MacKenna from [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) (CC BY 4.0). The rest of the crew is Bill Boerst, a reader of LibriVox, from Voice-Zero (CC0). It runs on [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT). None of this is in the npm package: it is downloaded when you ask for it.
 
 ## Help out
 

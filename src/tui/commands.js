@@ -1,6 +1,7 @@
 // What you can type after a slash in the control room. Most of it is also on
 // a key. This is for when you do not remember which one.
 import { MOST_KEPT } from '../crew/engine.js';
+import { OFFER } from '../speech/crew.js';
 
 /** `$5`, `500k` or `2m`. Dollars are for Claude Code and tokens for Codex. */
 export function amount(text) {
@@ -50,6 +51,21 @@ export const COMMANDS = [
       app.talk = app.talk === 'on' ? 'off' : 'on';
       app.quiet();
       engine.say(app.talk === 'on' ? 'The crew reads its answers and questions aloud now. Esc stops one. /talk makes it quiet.' : 'The crew is quiet now. /talk brings its voice back.');
+    },
+  },
+  {
+    name: 'natural', hint: 'yes, to download it', about: 'Get a natural voice for the crew. Free, stays on your computer', run: (room, words) => {
+      const { app: { natural }, engine } = room;
+      if (natural.installed()) return void engine.say(natural.broken ? 'The natural voice is here, but it does not work on this computer.' : 'The crew has its natural voice. /talk lets you hear every answer.');
+      if (natural.getting) return void engine.say('The natural voice is on its way.');
+      if (words.toLowerCase() !== 'yes') return void engine.say(`The natural voice is ${OFFER}. Type /natural yes to get it.`);
+      let shown = -1;
+      const onProgress = (part) => {
+        const tenth = Math.floor(part * 10);
+        if (tenth > shown) engine.say(`Getting the natural voice: ${(shown = tenth) * 10}%. You can go on working.`);
+      };
+      natural.get({ onProgress }).then(() => engine.say('The natural voice is ready. The next answer you hear uses it.'), (error) => engine.say(`The natural voice is not here yet: ${error.message} /natural yes tries again.`)).then(() => room.app.redraw());
+      return null;
     },
   },
   { name: 'skills', about: 'Rank the skills live, change them, find new ones', run: key('w') },

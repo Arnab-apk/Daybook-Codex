@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- The crew can have a natural voice. `crewdraft voice` or `/natural` downloads it once (153 MB, after you say yes). It is the same voice on every computer and on crewdraft.dev, it runs on your computer, and nothing the crew says is sent anywhere. Without it, agents use your computer's own voice as before
+
 ## 0.5.0
 
 - `b` tests your app. CrewDraft starts it, opens it in a real browser that is on your computer, goes through the pages, fills in forms and presses buttons, and then tries what people really type, such as 1,200. You get what is broken, the steps to see it and pictures. It uses no tokens. `f` turns the bugs into tasks for the crew, and it looks again when every task is done
