@@ -263,4 +263,4 @@ function askUsage(program, timeout) {
 export const loginArgs = ['auth', 'login'];
 
 /** The command that opens one agent's own session, full screen. */
-export const sessionArgs = (agent) => ['--resume', agent.session, ...(agent.id === 'lead' ? [] : ['--agent', `crew-${agent.id}`]), ...(agent.model ? ['--model', agent.model] : [])];
+export const sessionArgs = (agent) => ['--resume', agent.session, ...(agent.id === 'lead' ? [] : ['--agent', `crew-${agent.rival ?? agent.id}`]), ...(agent.model ? ['--model', agent.model] : [])];

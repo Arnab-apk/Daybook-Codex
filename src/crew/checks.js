@@ -12,6 +12,8 @@ const TIME = 10 * 60_000;
 const KEEP = 200_000;
 // Names of variables that hold keys. A test must not spend money or publish.
 const SECRET = /^(ANTHROPIC|OPENAI|CLAUDE|CODEX)_|(^|_)(API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY(_ID)?|CREDENTIALS?)$/i;
+/** What a program we start may see of your environment: everything but the keys. */
+export const publicEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !SECRET.test(k)));
 const COMMON = ['test', 'typecheck', 'type-check', 'check', 'lint', 'build'];
 const RUNS_SCRIPTS = /\b(npm|pnpm|yarn|bun|npm-run-all|run-s|run-p)\b/;
 
@@ -68,13 +70,13 @@ export function suggest(dir) {
   return found.map((command) => ({ command, means: meaning(dir, command) }));
 }
 
-const readable = (text) => redact(text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ''));
+export const readable = (text) => redact(text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ''));
 
 /** Runs one check. Resolves with what happened, and never rejects. */
 export function runCheck(command, { cwd, time = TIME, signal } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !SECRET.test(k))), CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' };
+    const env = { ...publicEnv(), CI: '1', NO_COLOR: '1', FORCE_COLOR: '0' };
     const child = startCommand(command, { cwd, env });
     let out = '';
     let why = null;

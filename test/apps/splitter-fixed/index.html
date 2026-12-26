@@ -1,0 +1,13 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Splitter</title>
+<h1>Expense splitter</h1>
+<form id=p><label>Person name <input id=n></label><button>Add person</button></form><ul id=pl></ul>
+<form id=e><label>What for <input id=d></label><label>Amount <input id=a></label>
+<label>Paid by <select id=w></select></label><button>Add expense</button></form><ul id=el></ul>
+<div id=t></div><button id=c>Clear all</button>
+<script>
+const P=[],E=[];const $=i=>document.getElementById(i);
+const li=(u,t)=>{const l=document.createElement('li');l.textContent=t;$(u).append(l)};
+p.onsubmit=ev=>{ev.preventDefault();if(!$('n').value.trim())return;P.push($('n').value);li('pl',$('n').value);const o=document.createElement('option');o.textContent=$('n').value;$('w').append(o);$('n').value=''};
+e.onsubmit=ev=>{ev.preventDefault();const v=Number($("a").value.replace(/,/g,""));if(!P.length||!(v>0)){alert('Enter an amount');return}
+E.push(v);li('el',$('d').value+' ₹'+v.toFixed(2)+' paid by '+$('w').value);$('t').textContent='Each pays ₹'+(E.reduce((x,y)=>x+y,0)/P.length).toFixed(2)};
+</script>

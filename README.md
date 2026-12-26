@@ -23,6 +23,8 @@ Give Claude Code or Codex the same task with and without a skill. CrewDraft comp
 |---|---|
 | **Tests skills** | Runs the same task with and without a skill, and keeps the ones that help |
 | **Runs a crew** | Agents work through one task list, each with the skills that won |
+| [**Tests your app**](#test-the-app-in-a-real-browser) (0.5.0) | Opens it in a real browser, uses it like a person who tries everything, and turns what is broken into tasks. No tokens |
+| [**Skill duels**](#let-two-skills-compete-on-a-real-task) (0.5.0) | Two agents build the same task with different skills, and the better work stays |
 | [**Matches skills to your plan**](#get-better-skills-before-the-work-starts) (0.4.0) | When the plan is ready, it looks for skills that fit those tasks, for new ones online and for newer versions of yours |
 | [**Ranks skills while they work**](#see-which-skills-really-help) (0.4.0) | A league table that moves with every finished task, and skills you can swap in the middle of a project |
 | [**Fits the crew to your project**](#change-who-is-in-the-crew) (0.4.0) | Agents with names and jobs of their own, like Live Map or Payments, and the lead changes them while it plans |
@@ -155,6 +157,8 @@ On the left: your agents, the tasks, and how much of your plans is left. On the 
 | `m` | Send a message, also while it works |
 | `o` | Open its full session in its own tool, then come back |
 | **Look closer** | |
+| `b` | Test the app in a real browser, and make tasks from what is broken |
+| `d` | Skill duel: two skills build the chosen task, and the better work stays |
 | `w` | Rank the skills live, change who has which, and find new ones |
 | `t` | See fresh input, cache reads and writes, output and cache hit rates |
 | `v` | See what it changed, and undo it |
@@ -303,6 +307,51 @@ Checks run on your computer, outside the agent's sandbox. So nothing is chosen f
 
 Choose checks once the project has some tests. A passing check is evidence, not proof: it is as good as the tests are, and agents write those too.
 
+### Test the app in a real browser
+
+Press `b` in the control room and choose how your app starts, such as `npm run dev`. You see what that runs before you choose it. In any other project, without a crew:
+
+```bash
+crewdraft test                              # asks how your app starts
+crewdraft test --start "npm run dev"
+crewdraft test --url http://localhost:3000  # it runs already
+```
+
+CrewDraft opens your app in Chrome, Edge, Chromium or Brave, in a window you do not see and with an empty profile. It opens the pages, fills in the forms, presses the buttons and looks at each page as a phone shows it. Then it does the same again with harder input: 1,200 with a comma, HTML in a name, and nothing at all. It takes one or two minutes and **no tokens**, because no model is asked.
+
+It finds what is wrong in any app:
+
+- scripts that crash, and server errors
+- dead links, missing files, broken pictures and empty pages
+- `NaN`, `undefined` or `[object Object]` on the page
+- 1,200 that is taken as 1
+- text people type that becomes part of the page as code
+- pages that are wider than a phone
+
+You get each bug with the steps to see it and a picture. `f` makes tasks from them, for the agents whose job it is. When every task is done, the test runs again by itself.
+
+- **It does not know what your app should do.** "Nothing broken was found" does not mean that it is right. Use it yourself too.
+- **It really uses your app.** What it saves in a database stays there, so use test data and test keys. It never presses buttons like Delete, Pay, Send or Log out, and lists them for you. Buttons with other names are pressed.
+- It does not sign in to accounts you have, and it does not test other websites, only what runs on your computer.
+- Your app runs outside the agents' sandbox. So you choose the command, CrewDraft asks again when what it runs changes, and a project cannot choose one. The app does not get keys from your environment. If it needs one, keep it in a `.env` file.
+- No browser found? Install Chrome, or set `CREWDRAFT_BROWSER` to the program.
+
+### Let two skills compete on a real task
+
+Choose a task with `↑` `↓` and press `d`. Then choose what the second agent uses instead. Both build the same task, with the same tool, model and limit, each in its own copy of the project. Only one skill is different.
+
+**This costs about twice as much for that task**, and more when agents have questions or need repairs. You see the most that both turns can use before you press `Enter`, and nothing starts without it.
+
+When both are finished, CrewDraft compares them in this order:
+
+1. your checks (`k`): who passes more
+2. the app test (`b`), if you chose how your app starts: who has fewer bugs
+3. who used less
+
+With no check and no app test there is nothing to measure. Then you see both side by side and choose, with `v` to read them. The better work goes into your project, and its skill stays with the agent. The other work is under `v`, and nothing is thrown away.
+
+One duel is one try. Luck plays a part, so it tells you which work is better here, not which skill is better everywhere. Tryouts with five rounds are the fair test for that.
+
 ### Keep agents out of each other's way
 
 Press `i` in the control room, or start with `crewdraft open --isolate`. From then on each new task works in its own copy of the project. CrewDraft remembers the choice for this crew.
@@ -407,6 +456,7 @@ crewdraft "food waste app for hostels" --no-tryouts --yes   # pick by match, fre
 crewdraft use owner/repo                                    # set up someone else's crew
 crewdraft check                                             # did any skill change since?
 crewdraft accounts                                          # connect, and see what is left
+crewdraft test --start "npm run dev"                        # use the app and find bugs, free
 ```
 
 ## All options
@@ -429,6 +479,8 @@ crewdraft accounts                                          # connect, and see w
 | `--repairs <n>` | How often an agent may fix a failed check by itself, 0 to 3 | 0, or what you chose before |
 | `--keep <percent>` | Keep this much of your 5-hour and weekly limit free, 0 to 90 | 0, or what you chose before |
 | `--switch` | Use the other tool instead of waiting. `--no-switch` stops it | off, or what you chose before |
+| `--start <command>` | For `crewdraft test`: how your app starts, like `npm run dev` | asks you |
+| `--url <address>` | For `crewdraft test`: an app that runs already on this computer | |
 | `--isolate` | Give each task its own copy of the project. `--no-isolate` stops it | what you chose before |
 | `--eco-claude <model>`, `--eco-codex <model>` | Model for new eco sessions | |
 | `--budget <usd>` | Limit for Claude Code, in dollars | 5 |
@@ -452,11 +504,12 @@ crewdraft accounts                                          # connect, and see w
 | `crew/spec.md` | What you are building. Change it any time |
 | `crew/tasks.md` | The task list. You can edit it by hand |
 | `crew/decisions.md` | What the agents agreed on |
+| `crew/bugs.md` | What the app test found, once you make tasks from it |
 | `.claude/agents/` | One file per crew member |
 | `.claude/skills/` | The skills. Codex reads the same ones |
 | `crew.json` | The crew card, for sharing |
 
-Sessions, results and undo history stay on your computer, in `.cache/crewdraft` in your home folder.
+Sessions, results, app test pictures and undo history stay on your computer, in `.cache/crewdraft` in your home folder.
 
 ## When something goes wrong
 
@@ -486,7 +539,8 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 
 ## Money
 
-- Free: the tour, finding skills, setting up a crew, and looking at your limits.
+- Free: the tour, finding skills, setting up a crew, testing your app, and looking at your limits.
+- A skill duel is two turns instead of one, so about twice the cost for that task. You see the most it can use and agree first.
 - Uses your plan or credits: tryouts, and everything agents do. Nothing starts until you agree, and scripts have to pass `--yes`.
 - Claude Code reports dollars and Codex reports tokens, so each has its own limit: $5 and 2 million tokens to begin with. The Codex budget counts fresh input and output. The usage report also shows cache reads.
 - A turn you stop counts for what it used. If a turn crashes without saying what it used, its whole cap is counted, so the limit stays on the safe side.
@@ -501,6 +555,7 @@ For a tested job, CrewDraft drafts a skill when it reliably passes more checks o
 - During tryouts the agent has no shell and no web access, on Claude Code and on Codex. The code it writes runs in a locked-down Node process that cannot read your files, start programs or see your keys. Node 22 cannot block the network there.
 - The crew works in your project. `y` allows exactly the action you see and nothing more. Codex also stays in its sandbox: it writes in the project folder only and has no network. A step that needs more is reviewed first.
 - OpenCode has no sandbox. Commands it runs can do what you can do, so CrewDraft allows only a short list of them without asking.
+- The app test runs the start command that you chose, on your computer and outside any sandbox. It asks again when what it runs changes, uses an empty browser profile, and only opens addresses on your own computer.
 - You sign in on each tool's own page, or give your key to the tool itself. CrewDraft never sees a password or a key.
 - To undo changes, CrewDraft keeps copies of your project's files in its cache folder on your computer. It leaves out `.env` files and everything in `.gitignore`.
 
@@ -510,6 +565,7 @@ No scanner catches everything. Read what you install.
 
 - Tryouts run on Claude Code and Codex only.
 - Agents share one folder unless you turn on own copies with `i`. Even then, two results can fit together line by line and still not work together, so check the project as a whole.
+- The app test is for web apps. It does not test phone apps, command line tools or what is behind a login with your own account.
 - No public results table yet. Yours stays on your computer.
 - Agents stop when you quit. They do not run in the background.
 

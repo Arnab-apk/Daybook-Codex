@@ -13,7 +13,7 @@ import { HARNESSES, installed, isHarness, runTurn, sortLevels } from '../harness
 import { isSession } from '../harness/words.js';
 import { parseBoard, ready, setStatus } from './board.js';
 import { History } from './history.js';
-import { historyDir, readRecord, updateRecord } from './record.js';
+import { historyDir, readRecord, testsDir, updateRecord } from './record.js';
 import { giveSkill, renewSkill, takeSkill } from './equip.js';
 import { Form } from './form.js';
 import { readMembers, shapeCrew } from './shape.js';
@@ -21,6 +21,9 @@ import { Copies } from './copies.js';
 import { pace, Speeds } from './speed.js';
 import { count, money } from './units.js';
 import { describeCheck, meaning, runCheck, suggest } from './checks.js';
+import { handOut } from './bugs.js';
+import { Duel } from './duel.js';
+import { startIdeas, startWords } from '../apptest/serve.js';
 
 const FEED_LIMIT = 400;
 const CHANGES_LIMIT = 60;
@@ -93,6 +96,9 @@ ${files.map((f) => `- ${f}`).join('\n')}
 
 Where you find <<<<<<<, ======= and >>>>>>> marks, keep what both sides meant and remove the marks. Never throw away what the user wrote. If a file has no marks, one side deleted it or it is not text, so check that it is right. Then check your work again, and end with your DONE or NEEDS YOU line.`;
 
+/** Loaded when it is needed, because most of the time it is not. */
+const useApp = async (...given) => (await import('../apptest/index.js')).testApp(...given);
+
 export class Engine extends EventEmitter {
   /**
    * budget and tokenBudget are limits for the whole crew, perTurn and
@@ -104,7 +110,7 @@ export class Engine extends EventEmitter {
    * allows the other tool instead of waiting. Leave these five out to do what
    * this crew did last time.
    */
-  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, effort = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck, advisor = null } = {}) {
+  constructor(dir, { budget = 5, perTurn = 1, tokenBudget = 2_000_000, tokensPerTurn = 400_000, harness = null, model = null, effort = null, permission = 'auto', mode = 'balanced', ecoModels = {}, turn = runTurn, look = (id) => HARNESSES[id].look(), history = true, isolate, checks, repairs, keep, hop, check = runCheck, advisor = null, tryApp = useApp } = {}) {
     super();
     Object.assign(this, { dir: path.resolve(dir), wanted: harness, model, wantedEffort: effort, permission, mode, ecoModels, turn, look });
     this.samples = Object.fromEntries(Object.keys(HARNESSES).map((id) => [id, []]));
@@ -118,6 +124,10 @@ export class Engine extends EventEmitter {
     this.copies = this.history ? new Copies(this.history) : null;
     this.isolate = isolate;
     Object.assign(this, { check, wantedChecks: checks, repairs, checks: [], proof: {} });
+    // The app tester: how the app starts, the last result, and the one that runs now.
+    Object.assign(this, { tryApp, app: null, tested: null, testing: null });
+    // Two agents on one task, and how the last few of those ended.
+    Object.assign(this, { duel: null, duels: [] });
     Object.assign(this, { keep, hop, held: new Set(), blind: new Set(), asking: {} });
     // Looks for better skills: when a plan is ready, and once a day.
     Object.assign(this, { advisor, news: null, seeking: null, sought: 0, seen: [] });
@@ -179,6 +189,9 @@ export class Engine extends EventEmitter {
     // One you chose before keeps what you saw then, or an agent could change it in between.
     this.checks = this.wantedChecks ? [...new Set(this.wantedChecks)].map((command) => known.find((c) => c.command === command) ?? { command, means: meaning(this.dir, command) }) : known;
     this.proof = saved?.proof && typeof saved.proof === 'object' ? saved.proof : {};
+    this.app = typeof saved?.app?.command === 'string' ? { command: saved.app.command, means: saved.app.means ?? null } : null;
+    this.tested = saved?.tested && Array.isArray(saved.tested.findings) ? saved.tested : null;
+    this.duels = Array.isArray(saved?.duels) ? saved.duels : [];
     const usual = this.wanted ?? installed()[0] ?? 'claude';
     for (const agent of this.agents) {
       const old = saved?.agents?.[agent.id];
@@ -207,6 +220,7 @@ export class Engine extends EventEmitter {
       if (agent.ask.kind === 'permission') agent.ask = { kind: 'stopped', text: `Last time it wanted your OK, and it will ask again: ${agent.ask.text}` };
     }
     this.readBoard();
+    if (saved?.duel) await Duel.cutOff(this, saved.duel);
     // Left over from a run that was closed half way.
     for (const t of this.tasks) if (t.status === 'doing' && !this.agents.some((a) => a.task === t.id)) this.mark(t.id, 'todo');
     for (const copy of Array.isArray(saved?.litter) ? saved.litter : []) this.tidy(copy);
@@ -480,7 +494,7 @@ export class Engine extends EventEmitter {
     const outcome = stop.signal.aborted ? { kind: 'stopped', text: 'stopped by you', session } : await this.turn(prompt, {
       harness: agent.harness,
       cwd: this.place(agent),
-      role: agent.id === LEAD ? null : agent.id,
+      role: agent.id === LEAD ? null : agent.rival ?? agent.id,
       session,
       model: agent.model ?? agent.routed,
       effort: agent.usedEffort,
@@ -565,11 +579,12 @@ export class Engine extends EventEmitter {
     const got = await shapeCrew(this.dir, { free: (id) => !busy(id) && !tasks.some((t) => t.owner === id) }).catch((error) => ({ problem: error.message }));
     if (got.problem) return this.log(this.agent(LEAD), 'text', `The crew stays as it is, because ${got.problem}`);
     const lead = this.agent(LEAD);
+    const rival = this.agents.filter((a) => a.rival);
     this.agents = [lead, ...got.members.map((m) => {
       const old = this.agent(m.id);
       if (old) return Object.assign(old, { title: m.title, skills: m.skills, base: m.base });
       return Object.assign(newcomer(m), { harness: lead.harness, model: lead.model, effort: lead.effort });
-    })];
+    }), ...rival];
     const said = [got.joined.length && `${got.joined.join(' and ')} joined`, got.renamed.length && `now called ${got.renamed.join(' and ')}`, got.left.length && `${got.left.join(' and ')} left`].filter(Boolean);
     if (said.length) this.log(lead, 'text', `The crew changed: ${said.join(', ')}.`);
   }
@@ -816,6 +831,7 @@ export class Engine extends EventEmitter {
   /** Gives an agent a skill or takes it away. From its next task on. */
   async equip(id, skill, on) {
     const agent = this.agent(id);
+    if (this.duel?.has(agent)) return `${agent.title} is in a skill duel. Its skills stay as they are until that ends.`;
     if (agent.status === 'working') return `${agent.title} is busy. Wait, or stop it with s.`;
     const problem = await (on ? giveSkill(this.dir, id, skill) : takeSkill(this.dir, id, skill.name)).catch((error) => error.message);
     if (problem) return problem;
@@ -837,7 +853,7 @@ export class Engine extends EventEmitter {
     this.changed();
     let news = null;
     try {
-      news = await this.advisor(this.dir, { agents: this.agents, tasks: this.tasks, form: this.form, skip: plan ? [] : this.seen, signal: stop.signal });
+      news = await this.advisor(this.dir, { agents: this.agents.filter((a) => !a.rival), tasks: this.tasks, form: this.form, skip: plan ? [] : this.seen, signal: stop.signal });
     } catch {
       // Only a nice thing to have. The crew works without it.
     }
@@ -921,6 +937,8 @@ export class Engine extends EventEmitter {
 
   async settle(agent, { kind, text, rules, until, said, check, failed }) {
     if (kind === 'done') {
+      // In a duel nothing is handed in before both are compared.
+      if (this.duel?.has(agent)) return this.duel.finished(agent, text);
       if (!(await (agent.copy ? this.handIn(agent, text) : this.verify(agent, text)))) return;
       this.log(agent, 'done', text);
       if (agent.task) {
@@ -973,6 +991,7 @@ export class Engine extends EventEmitter {
     if (task.status === 'done') return this.say(`${id} is already done.`), false;
     const agent = this.agent(task.owner);
     if (!agent) return this.say(`${id} belongs to @${task.owner}, who is not in this crew.`), false;
+    if (this.duel?.has(agent)) return this.say(`${agent.title} is in a skill duel. That has to end first.`), false;
     if (agent.status !== 'idle') return this.say(agent.status === 'waiting' ? `${agent.title} is waiting for you first.` : `${agent.title} is busy.`), false;
     const waiting = task.after.filter((d) => !this.isDone(d));
     if (waiting.length) return this.say(`${id} waits for ${waiting.join(', ')}.`), false;
@@ -1022,6 +1041,8 @@ export class Engine extends EventEmitter {
       this.auto = false;
       this.emit('finished');
       this.say('Every task is done.');
+      // You chose how it starts, and it costs nothing. So look at the result right away.
+      if (this.app) this.testApp({ alone: true });
     } else if (left && !this.agents.some((a) => a.status === 'waiting')) {
       this.auto = false;
       this.say(this.problems[0] ?? 'Nothing can start. Check crew/tasks.md.');
@@ -1054,6 +1075,7 @@ export class Engine extends EventEmitter {
   message(id, text) {
     const agent = this.agent(id);
     if (!text.trim()) return false;
+    if (this.duel?.has(agent) && !this.duel.building(agent)) return this.say('It is finished and waits for the end of the duel. Press d to look.'), false;
     if (agent.status !== 'working' && this.unknown(agent) && this.fits(agent)) return this.lookFirst(agent).then((ok) => ok && this.message(id, text));
     this.log(agent, 'you', text);
     if (agent.status === 'working') {
@@ -1084,10 +1106,115 @@ export class Engine extends EventEmitter {
     return `${taskPrompt(task, this.tasks, this.checks)}${past}${words ? `\n\nThe user says: ${words}` : ''}`;
   }
 
+  // ---- the app tester
+
+  /** Ways to start this app, for you to choose from. */
+  startIdeas() {
+    return startIdeas(this.dir);
+  }
+
+  /** means is what you saw next to it. Null forgets how the app starts. */
+  setApp(command, means = command && meaning(this.dir, command)) {
+    this.app = command ? { command, means } : null;
+    this.save();
+    this.changed();
+  }
+
+  /**
+   * Starts the app, uses it in a browser and keeps what was wrong. Costs no
+   * tokens. alone means that it runs because the work is done, and not because
+   * you asked, so then it never runs anything you have not seen.
+   */
+  async testApp({ alone = false } = {}) {
+    if (this.testing || this.closed || !this.app) return false;
+    if (this.working.length) return this.say('Wait until nobody is working, then test the app.'), false;
+    const { command, means } = this.app;
+    if (meaning(this.dir, command) !== means) return this.say(`${startWords(command)} does not run what it did when you chose it. Press b and look at it first.`), false;
+    const stop = new AbortController();
+    const mine = (this.testing = { now: 'starts the app', stop, alone });
+    this.changed();
+    const result = await this.tryApp({ command }, { dir: this.dir, out: this.testsPlace('crew'), signal: stop.signal, onStep: (now) => {
+      mine.now = now;
+      this.changed();
+    } }).catch((error) => ({ ok: false, problem: error.message, findings: [], notes: [], skipped: [], pages: [], actions: 0, tried: 0, report: null, ms: 0 }));
+    this.testing = null;
+    if (this.closed) return false;
+    if (stop.signal.aborted) return this.say('The app test was stopped.'), false;
+    if (this.working.length) result.notes.push('An agent was working on the project during this test, so test again when it is done.');
+    // What somebody is repairing already is not handed out twice.
+    for (const f of result.findings) {
+      const old = this.tested?.findings.find((o) => o.id === f.id && o.task);
+      const task = old && this.tasks.find((t) => t.id === old.task);
+      if (task && task.status !== 'done') f.task = task.id;
+      else if (task) f.back = task.id;
+    }
+    this.tested = { ...result, at: Date.now() };
+    await this.save();
+    const n = result.findings.length;
+    this.say(n ? `The app test found ${n} ${n === 1 ? 'thing that is' : 'things that are'} broken. Press b to look.` : result.problem ? `The app test could not finish: ${result.problem} Press b to look.` : `The app test found nothing broken${alone ? '. Every task is done' : ''}.`);
+    this.emit('tested');
+    return true;
+  }
+
+  /** Makes tasks of what the test found. Nothing starts by itself, because repairs use your plan. */
+  async repairApp() {
+    const open = (this.tested?.findings ?? []).filter((f) => !f.task);
+    if (!open.length) return this.say('There is nothing new to repair.'), [];
+    this.readBoard();
+    let made;
+    try {
+      made = await handOut(this, open);
+    } catch (error) {
+      return this.say(`The tasks could not be written: ${error.message}`), [];
+    }
+    this.readBoard();
+    await this.save();
+    this.say(`Added ${made.join(' and ')} to the tasks. Press a to start.`);
+    return made;
+  }
+
+  // ---- the skill duel
+
+  /** Why there can be no duel for this task now, or null. */
+  noDuel(id) {
+    return Duel.refusal(this, id);
+  }
+
+  /** Two agents build the same task with different skills. See duel.js. */
+  startDuel(id, change) {
+    return Duel.start(this, id, change);
+  }
+
+  /** The next one that could be built twice: the chosen task, or else the first that is ready. */
+  duelTask(id) {
+    const open = ready(this.tasks).filter((t) => this.agent(t.owner)?.status === 'idle');
+    return open.find((t) => t.id === id) ?? open[0] ?? null;
+  }
+
+  /** What an agent is told when it starts a task. */
+  taskText(task) {
+    return taskPrompt(task, this.tasks, this.checks);
+  }
+
+  workOf(agent) {
+    return workOf(agent);
+  }
+
+  /** The folder for reports of the app tester. */
+  testsPlace(name = '') {
+    return path.join(testsDir(this.dir), name);
+  }
+
+  /** Someone new for the crew, as it is on the first day. */
+  recruit(member) {
+    return newcomer(member);
+  }
+
   /** Chooses who runs an agent. A new harness starts a new session and gets a handover. */
   assign(id, { harness, model = null, effort = null }) {
     const agent = this.agent(id);
     if (agent.status === 'working') return this.say(`${agent.title} is busy. Press s to stop it first.`), false;
+    if (this.duel?.has(agent)) return this.say('Both sides of a duel stay on the same tool and model, or it would not be fair.'), false;
     const moved = harness !== agent.harness;
     if (!moved && model === agent.model && effort === agent.effort) return true;
     if (moved && agent.session) agent.handover = compact(agent, this.changes);
@@ -1120,6 +1247,8 @@ export class Engine extends EventEmitter {
         this.log(agent, 'you', `Allowed: ${ask.text}`);
         return this.resume(agent, `The user allowed this: ${ask.text}. Carry on, and end with your DONE or NEEDS YOU line.`);
       }
+      case 'pick':
+        return this.say('Press d to look at both and choose one.'), false;
       case 'question':
         return this.say('It asked a question. Press m to answer.'), false;
       case 'quiet':
@@ -1181,6 +1310,7 @@ export class Engine extends EventEmitter {
   async deny(id) {
     const agent = this.agent(id);
     if (!agent.ask) return false;
+    if (this.duel?.has(agent) && !(agent.ask.kind === 'permission' && agent.session)) return this.duel.giveUp(agent);
     if (agent.ask.kind === 'permission' && agent.session) {
       this.log(agent, 'you', `Not allowed: ${agent.ask.text}`);
       return this.resume(agent, `The user said no to this: ${agent.ask.text}. Find another way, and end with your DONE or NEEDS YOU line.`);
@@ -1308,7 +1438,7 @@ export class Engine extends EventEmitter {
   save() {
     const agents = Object.fromEntries(this.agents.map((a) => [a.id, { harness: a.harness, model: a.model, effort: a.effort, routed: a.routed, usedModel: a.usedModel, handover: a.handover, session: a.session, sessionCost: a.sessionCost, cost: a.cost, tokens: a.tokens, usage: a.usage, turns: a.turns, reserved: a.reserved ?? 0, task: a.task, ask: a.ask, copy: a.copy, tries: a.tries, loose: a.loose === true, feed: a.feed.slice(-60) }]));
     const meters = Object.fromEntries(Object.entries(this.meters).map(([id, m]) => [id, { spent: m.spent, limit: m.limit }]));
-    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop, sought: this.sought, seen: this.seen } }).catch(() => {});
+    return updateRecord(this.dir, { crew: { meters, agents, samples: this.samples, changes: this.changes, isolate: this.isolate, litter: this.litter, checks: this.checks, repairs: this.repairs, proof: this.proof, keep: this.keep, hop: this.hop, app: this.app, tested: this.tested, duel: this.duel?.saved() ?? null, duels: this.duels, sought: this.sought, seen: this.seen } }).catch(() => {});
   }
 
   /** Stops everyone and waits, so nothing keeps spending after the app closes. */
@@ -1316,9 +1446,10 @@ export class Engine extends EventEmitter {
     this.closed = true;
     this.auto = false;
     this.seeking?.abort();
+    this.testing?.stop.abort();
     const busy = this.working;
     for (const a of busy) a.stop?.abort();
-    for (let i = 0; i < 120 && this.working.length; i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 120 && (this.working.length || this.testing); i++) await new Promise((r) => setTimeout(r, 50));
     await this.save();
   }
 }

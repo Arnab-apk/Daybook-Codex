@@ -129,7 +129,7 @@ test('voice: spoken words never press keys when no text field is open', async (t
   type('y n S q');
   type('No.');
   type('see');
-  type('by');
+  type('gy');
   assert.deepEqual(asked, []);
   assert.ok(screen().includes('crewdraft'));
   // One key at a time still works, and so does a key that is held down.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- `b` tests your app. CrewDraft starts it, opens it in a real browser that is on your computer, goes through the pages, fills in forms and presses buttons, and then tries what people really type, such as 1,200. You get what is broken, the steps to see it and pictures. It uses no tokens. `f` turns the bugs into tasks for the crew, and it looks again when every task is done
+- `crewdraft test` does the same without a crew, in any web project. It ends with exit code 1 when something is broken, and `--json` is for scripts
+- `d` starts a skill duel on a real task: two agents build it, each in its own copy, with one skill of difference. Your checks decide, then the app test, then what it used. The better work goes into your project and its skill stays. The other result is kept under `v`. It costs about twice as much for that task, and you see the limit before it starts
+- `/test` and `/duel T1` do these as commands
+
 ## 0.4.0
 
 - `w` shows the skills of the crew as a league table that moves with every finished task: passed at the first try, after a repair, or dropped. Give an agent another skill there in the middle of a project, from the catalog or from online. After three checked tasks, form also counts when CrewDraft suggests skills
