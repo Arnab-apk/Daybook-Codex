@@ -109,7 +109,8 @@ export class CrewVoice {
    * stopped, and null when no sound came, so another voice can say it.
    */
   async say(text, { voice = 0, onLevel = () => {}, signal } = {}) {
-    if (signal?.aborted) return false;
+    // Only dots or an emoji: there is nothing to say, and that is not a failure.
+    if (signal?.aborted || !/[\p{L}\p{N}]/u.test(text)) return false;
     this.warm();
     if (!this.child) return null;
     this.failed = false;

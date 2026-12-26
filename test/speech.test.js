@@ -144,6 +144,12 @@ test('Esc stops the voice at once, and the next line still works', noFakes, asyn
   assert.equal(await voice.say('Again', {}), true);
 });
 
+test('a line without words is skipped, and nobody says that the voice is broken', noFakes, async (t) => {
+  const { voice } = computer(t);
+  for (const text of ['...', '\u{1F600}', '']) assert.equal(await voice.say(text), false);
+  assert.equal(voice.why(), null);
+});
+
 test('without the natural voice the computer speaks, and you are told why', noFakes, async (t) => {
   for (const text of ['silence', 'break']) {
     const { voice } = computer(t);
