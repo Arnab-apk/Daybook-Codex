@@ -139,6 +139,34 @@ test('uses a field that waits for Enter, and says so when there is nothing to us
   assert.deepEqual([near.findings, near.actions], [[], 2], 'the button is enough, so Enter is not tried too');
 });
 
+test('waits for an app that loads or answers slowly', browser, async (t) => {
+  const dir = await folder(t, { 'index.html': `<!doctype html><div id="x">Loading</div><script>setTimeout(() => {
+    x.innerHTML = '<label>Amount <input id="a"></label><button id="b">Save</button><ul id="l"></ul>';
+    b.onclick = () => { b.disabled = true; setTimeout(() => { const li = document.createElement('li'); li.textContent = 'Saved ' + parseInt(a.value); l.append(li); b.disabled = false; }, 900); };
+  }, 1200);</script>` });
+  const got = await run(t, dir);
+  assert.ok(got.actions > 0, 'it used the app');
+  assert.ok(got.findings.some((f) => f.kind === 'number'), JSON.stringify(got.findings));
+});
+
+test('goes through a form whose button stays the same at each step', browser, async (t) => {
+  const dir = await folder(t, { 'index.html': `<!doctype html><form id="f"><div id="s"></div><button>Next</button></form><p id="o"></p><script>let i = 0; const d = [], S = ['Your name', 'Guests', 'Budget'];
+    const show = () => { if (i < 3) s.innerHTML = '<label>' + S[i] + ' <input id="v"></label>'; else { f.hidden = true; o.textContent = 'Budget ' + parseFloat(d[2]); } };
+    f.onsubmit = (e) => { e.preventDefault(); if (!v.value) return; d[i++] = v.value; show(); }; show();</script>` });
+  const got = await run(t, dir);
+  assert.deepEqual(got.findings.map((f) => f.kind), ['number'], JSON.stringify(got.findings));
+  assert.match(got.findings[0].detail, /"Budget 1"/);
+});
+
+test('fills in the fields of a web component', browser, async (t) => {
+  const dir = await folder(t, { 'index.html': `<!doctype html><x-pay></x-pay><script>customElements.define('x-pay', class extends HTMLElement { connectedCallback() {
+    const r = this.attachShadow({ mode: 'open' }); r.innerHTML = '<label>Price <input></label><button>Add tax</button><p></p>';
+    r.querySelector('button').onclick = () => { r.querySelector('p').textContent = 'With tax ' + (parseFloat(r.querySelector('input').value) * 1.18).toFixed(2); };
+  } });</script>` });
+  const got = await run(t, dir);
+  assert.deepEqual(got.findings.map((f) => f.kind), ['number', 'nonsense'], JSON.stringify(got.findings));
+});
+
 test('without a browser it says what to install', async (t) => {
   const old = process.env.CREWDRAFT_BROWSER;
   process.env.CREWDRAFT_BROWSER = path.join(APPS, 'no-such-browser');

@@ -30,6 +30,8 @@ test('decides by checks, then by the app test, then by what was used', () => {
   assert.equal(compareSides([side(2, 3, 1), side(2, 1, 9)]).winner, 1);
   assert.equal(compareSides([side(2, null, 5), side(2, 1, 3)]).winner, 1, 'a test that only one had says nothing, so use decides');
   assert.equal(compareSides([side(2, 0, 5), side(2, 0, 5)]).winner, 0);
+  assert.equal(compareSides([side(2, 0, 0.3772), side(2, 0, 0.3754)]).winner, 0, 'a real duel ended like this: 0.38 is not less than 0.38');
+  assert.equal(compareSides([side(2, 0, 0.5), side(2, 0, 0.4)]).winner, 1);
   assert.equal(compareSides([side(0, null, 5, 0), side(0, null, 1, 0)]).winner, null);
   assert.equal(compareSides([side(0, null, 5, 0), side(1, null, 1, 1)]).winner, null, 'not the same checks');
   assert.match(compareSides([side(0, 99, 1, 0), side(0, 2, 1, 0)]).why, /has 2 bugs.*did not start/);

@@ -64,10 +64,12 @@ function tester() {
     sent.delete(null);
     const loose = fields.filter((f) => !sent.has(formOf(f.el)));
     // Which fields go with a button: those of its form, or of the smallest box around it that has any.
+    // Inside a web component the way up ends at its root, and goes on at the component.
+    const around = (n) => n.parentNode ?? n.host ?? null;
     const scope = (el) => {
       const form = formOf(el);
       if (form) return fields.filter((f) => formOf(f.el) === form);
-      for (let box = el.parentElement; box; box = box.parentElement) {
+      for (let box = around(el); box; box = around(box)) {
         const mine = loose.filter((f) => box.contains(f.el));
         if (mine.length) return mine;
       }
@@ -110,7 +112,7 @@ function tester() {
       print: (() => {
         // A short number for all of the page, to see whether anything changed.
         let n = 0;
-        const s = document.documentElement.outerHTML + [...document.querySelectorAll('input,textarea,select')].map((e) => e.value + e.checked).join('|');
+        const s = document.documentElement.outerHTML + text() + all().filter((e) => ['input', 'textarea', 'select'].includes(e.localName)).map((e) => e.value + e.checked).join('|');
         for (let i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) | 0;
         return n;
       })(),
