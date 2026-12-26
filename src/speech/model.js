@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 /** The setting that people liked best in Kyutai's own test of this model. */
 const TEMPERATURE = 0.3;
@@ -142,35 +143,97 @@ export function sentences(text, most = 240) {
   return out.map((s) => s[0].toUpperCase() + s.slice(1)).map((s) => (/[\p{L}\p{N})]$/u.test(s) ? `${s}.` : s));
 }
 
+/**
+ * The runtime was made for web pages. To use more than one thread it first
+ * fetches its own file and gives it a new address, which Node.js cannot import.
+ * Here the file simply keeps the address that it has.
+ */
+function useFiles() {
+  const { fetch } = globalThis;
+  const { createObjectURL, revokeObjectURL } = URL;
+  const ours = (it) => typeof it === 'string' && it.startsWith('file:');
+  globalThis.fetch = (it, ...more) => (ours(it) ? Promise.resolve({ blob: async () => it }) : fetch(it, ...more));
+  URL.createObjectURL = (it) => (ours(it) ? it : createObjectURL(it));
+  URL.revokeObjectURL = (it) => (ours(it) ? undefined : revokeObjectURL(it));
+}
+
+async function runtime(dir, threads) {
+  useFiles();
+  const ort = await import(pathToFileURL(path.join(dir, 'ort.mjs')).href);
+  ort.env.wasm.numThreads = threads;
+  ort.env.wasm.wasmPaths = { mjs: pathToFileURL(path.join(dir, 'ort-wasm-simd-threaded.mjs')).href };
+  ort.env.wasm.wasmBinary = readFileSync(path.join(dir, 'ort-wasm-simd-threaded.wasm'));
+  ort.env.logLevel = 'error';
+  const load = (name, change = (b) => b) => ort.InferenceSession.create(change(readFileSync(path.join(dir, name))), { executionProviders: ['wasm'], logSeverityLevel: 3, enableCpuMemArena: false, enableMemPattern: false });
+  return { ort, load };
+}
+
+/** The memory of a model before it has heard anything. */
+function empty(ort, { dtype, shape, fill }) {
+  const size = shape.reduce((a, b) => a * b, 1);
+  const Kind = { float32: Float32Array, int64: BigInt64Array, bool: Uint8Array }[dtype];
+  const value = { nan: NaN, ones: 1, zeros: 0, empty: 0 }[fill];
+  return new ort.Tensor(dtype, new Kind(size).fill(dtype === 'int64' ? BigInt(value) : value), shape);
+}
+
+/** Runs a step, and keeps what the model has to remember for the next one. */
+async function step(session, feeds, state, manifest) {
+  const result = await session.run({ ...feeds, ...state });
+  for (const { input_name: from, output_name: to } of manifest) state[from] = result[to];
+  return result;
+}
+
+/** The last model: it makes sound of what the others decided. */
+export async function openSound(dir) {
+  const { ort, load } = await runtime(dir, 1);
+  const { mimi_state_manifest: plan } = JSON.parse(readFileSync(path.join(dir, 'bundle.json'), 'utf8'));
+  const session = await load('mimi_decoder.onnx');
+  let state;
+  return async ({ latent, first }) => {
+    if (first) state = Object.fromEntries(plan.map((entry) => [entry.input_name, empty(ort, entry)]));
+    return (await step(session, { latent: new ort.Tensor('float32', latent, [1, latent.length / 32, 32]) }, state, plan))[session.outputNames[0]].data;
+  };
+}
+
+/** The same in a thread of its own, so the next words are decided while the last ones become sound. */
+async function soundThread(dir) {
+  const thread = new Worker(new URL('./sound-thread.js', import.meta.url), { workerData: dir });
+  const waiting = [];
+  const settle = (how, value) => waiting.shift()?.[how](value);
+  await new Promise((resolve, reject) => {
+    thread.once('message', resolve);
+    thread.once('error', reject);
+  });
+  thread.on('message', (sound) => (sound.problem ? settle('reject', new Error(sound.problem)) : settle('resolve', sound)));
+  thread.on('error', (error) => waiting.splice(0).forEach(({ reject }) => reject(error)));
+  return (work) => {
+    const sound = new Promise((resolve, reject) => waiting.push({ resolve, reject }));
+    // Somebody who was stopped does not wait for it any more.
+    sound.catch(() => {});
+    thread.postMessage(work);
+    return sound;
+  };
+}
+
 export class Speaker {
   /** Loads the model from a folder with the files of files.js. */
   static async open(dir) {
-    const ort = await import(pathToFileURL(path.join(dir, 'ort.mjs')).href);
-    // One thread is fast enough, leaves the computer to the crew, and adds the
-    // numbers up in the same order everywhere, so the sound is the same too.
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.wasmPaths = { mjs: pathToFileURL(path.join(dir, 'ort-wasm-simd-threaded.mjs')).href };
-    ort.env.wasm.wasmBinary = readFileSync(path.join(dir, 'ort-wasm-simd-threaded.wasm'));
-    ort.env.logLevel = 'error';
-    const load = (name, change = (b) => b) => ort.InferenceSession.create(change(readFileSync(path.join(dir, name))), { executionProviders: ['wasm'], logSeverityLevel: 3 });
+    // Up to three threads add the numbers up in the same order, so the sound is
+    // the same on every computer. Two leave more of it to the crew.
+    const { ort, load } = await runtime(dir, 2);
     const me = new Speaker();
     Object.assign(me, { ort, dir, plan: JSON.parse(readFileSync(path.join(dir, 'bundle.json'), 'utf8')), pieces: new Pieces(readFileSync(path.join(dir, 'tokenizer.model'))), voices: new Map() });
+    const sound = soundThread(dir);
+    sound.catch(() => {});
     me.words = await load('text_conditioner.onnx');
     me.main = await load('flow_lm_main.onnx', openMemory);
     me.flow = await load('flow_lm_flow.onnx');
-    me.sound = await load('mimi_decoder.onnx');
+    me.sound = await sound;
     return me;
   }
 
   tensor(type, data, dims) {
     return new this.ort.Tensor(type, data, dims);
-  }
-
-  empty({ dtype, shape, fill }) {
-    const size = shape.reduce((a, b) => a * b, 1);
-    const Kind = { float32: Float32Array, int64: BigInt64Array, bool: Uint8Array }[dtype];
-    const value = { nan: NaN, ones: 1, zeros: 0, empty: 0 }[fill];
-    return this.tensor(dtype, new Kind(size).fill(dtype === 'int64' ? BigInt(value) : value), shape);
   }
 
   /** What the model remembers after it has heard a voice. */
@@ -182,7 +245,7 @@ export class Speaker {
         const cache = saved[`${entry.module}/cache`];
         if (entry.key === 'cache') state[entry.input_name] = this.tensor('float32', cache.data, cache.shape);
         else if (entry.key === 'step') state[entry.input_name] = this.tensor('int64', BigInt64Array.of(BigInt(cache.shape[2])), entry.shape);
-        else state[entry.input_name] = this.empty(entry);
+        else state[entry.input_name] = empty(this.ort, entry);
       }
       this.voices.set(name, { state, used: saved[`${this.plan.flow_lm_state_manifest[0].module}/cache`].shape[2] });
     }
@@ -203,18 +266,12 @@ export class Speaker {
     return next;
   }
 
-  async run(session, feeds, state, manifest) {
-    const result = await session.run({ ...feeds, ...state });
-    for (const { input_name: from, output_name: to } of manifest) state[from] = result[to];
-    return result;
-  }
-
   /**
    * Says one sentence. Gives pieces of sound as they are ready: numbers from -1
    * to 1, 24,000 a second. Ends early when `stopped()` is true.
    */
   async *say(sentence, voice, { stopped = () => false } = {}) {
-    const { flow_lm_state_manifest: flowPlan, mimi_state_manifest: soundPlan } = this.plan;
+    const { flow_lm_state_manifest: plan } = this.plan;
     const normal = chance(SEED);
     const spread = Math.sqrt(TEMPERATURE);
     const ids = this.pieces.encode(sentence);
@@ -223,22 +280,27 @@ export class Speaker {
     let slots = used + ids.length + ROOM;
     let state = this.grow(heard.state, used, slots);
     const words = (await this.words.run({ token_ids: this.tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]) }))[this.words.outputNames[0]];
-    await this.run(this.main, { sequence: this.tensor('float32', new Float32Array(0), [1, 0, 32]), text_embeddings: this.tensor('float32', words.data, [1, ids.length, 1024]) }, state, flowPlan);
+    await step(this.main, { sequence: this.tensor('float32', new Float32Array(0), [1, 0, 32]), text_embeddings: this.tensor('float32', words.data, [1, ids.length, 1024]) }, state, plan);
     used += ids.length;
     const nothing = this.tensor('float32', new Float32Array(0), [1, 0, 1024]);
     const from = this.tensor('float32', Float32Array.of(0), [1, 1]);
     const to = this.tensor('float32', Float32Array.of(1), [1, 1]);
-    const ear = Object.fromEntries(soundPlan.map((entry) => [entry.input_name, this.empty(entry)]));
     // Never longer than about twice what these words need.
     const most = Math.ceil((ids.length / 3 + 2) * FRAMES_A_SECOND);
     const tail = sentence.split(' ').length <= 4 ? 5 : 3;
     let last = new Float32Array(32).fill(NaN);
     let over = null;
     let ready = [];
+    // Sound that is being made, the oldest first, and how many of it are done.
+    const making = [];
+    let made = 0;
+    let started = false;
     for (let frame = 0; frame < most; frame++) {
+      // Finished sound and a message to stop can come in here.
+      await new Promise((resolve) => setImmediate(resolve));
       if (stopped()) return;
       if (used + 1 > slots) state = this.grow(state, used, (slots += ROOM));
-      const out = await this.run(this.main, { sequence: this.tensor('float32', last, [1, 1, 32]), text_embeddings: nothing }, state, flowPlan);
+      const out = await step(this.main, { sequence: this.tensor('float32', last, [1, 1, 32]), text_embeddings: nothing }, state, plan);
       used++;
       if (over === null && out.eos_logit.data[0] > OVER) over = frame;
       const noise = Float32Array.from({ length: 32 }, () => normal() * spread);
@@ -248,11 +310,18 @@ export class Speaker {
       const end = (over !== null && frame >= over + tail) || frame === most - 1;
       if (end || ready.length >= 6) {
         const latent = Float32Array.from({ length: ready.length * 32 }, (_, i) => ready[Math.floor(i / 32)][i % 32]);
-        const heardNow = await this.run(this.sound, { latent: this.tensor('float32', latent, [1, ready.length, 32]) }, ear, soundPlan);
-        yield heardNow[this.sound.outputNames[0]].data;
+        const sound = this.sound({ latent, first: !started });
+        started = true;
+        sound.then(() => made++, () => made++);
+        making.push(sound);
         ready = [];
       }
-      if (end) return;
+      if (end) break;
+      for (; made > 0; made--) yield await making.shift();
+    }
+    for (const sound of making) {
+      if (stopped()) return;
+      yield await sound;
     }
   }
 }

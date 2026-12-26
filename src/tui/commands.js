@@ -51,6 +51,7 @@ export const COMMANDS = [
       const { app, engine } = room;
       app.talk = app.talk === 'on' ? 'off' : 'on';
       app.quiet();
+      if (app.talk === 'on') app.natural.warm();
       engine.say(app.talk === 'on' ? 'The crew reads its answers and questions aloud now. Esc stops one. /talk makes it quiet.' : 'The crew is quiet now. /talk brings its voice back.');
     },
   },

@@ -11,7 +11,7 @@ import { utterance } from './utterance.js';
 
 const tell = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 /** Somebody who has said nothing for this long can give the memory back. */
-const REST = 2 * 60_000;
+const REST = 3 * 60_000;
 
 let speaker = null;
 let stopped = 0;

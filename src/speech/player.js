@@ -10,6 +10,7 @@ export const powershell = (env) => path.win32.join(env.SystemRoot ?? 'C:\\Window
 /**
  * Reads sound as lines of base64 and plays it without gaps. Writes how much was
  * heard, in milliseconds, twenty times a second. "end" is the last line.
+ * It takes a second or two to start, so it can wait for its first line.
  */
 export const WINDOWS_PLAYER = `Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Threading;
@@ -23,19 +24,25 @@ namespace CrewDraft {
     [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr player, IntPtr header, int size);
     [DllImport("winmm.dll")] static extern int waveOutGetPosition(IntPtr player, ref Time time, int size);
     static long written; static bool over;
+    static void Say(IntPtr player, string line) {
+      byte[] sound = Convert.FromBase64String(line);
+      Header header = new Header(); header.data = Marshal.AllocHGlobal(sound.Length); header.length = sound.Length;
+      Marshal.Copy(sound, 0, header.data, sound.Length);
+      int size = Marshal.SizeOf(typeof(Header)); IntPtr place = Marshal.AllocHGlobal(size); Marshal.StructureToPtr(header, place, false);
+      waveOutPrepareHeader(player, place, size); waveOutWrite(player, place, size);
+      Interlocked.Add(ref written, sound.Length);
+    }
     public static void Run(int rate) {
+      string first = Console.In.ReadLine();
+      if (first == null) return;
       Format format = new Format(); format.tag = 1; format.channels = 1; format.rate = rate; format.bytes = rate * 2; format.align = 2; format.bits = 16;
       IntPtr player;
       if (waveOutOpen(out player, -1, ref format, IntPtr.Zero, IntPtr.Zero, 0) != 0) { Console.Out.WriteLine("none"); return; }
+      Say(player, first);
       Thread reader = new Thread(delegate() {
         string line;
         while ((line = Console.In.ReadLine()) != null && line != "end") {
-          byte[] sound = Convert.FromBase64String(line);
-          Header header = new Header(); header.data = Marshal.AllocHGlobal(sound.Length); header.length = sound.Length;
-          Marshal.Copy(sound, 0, header.data, sound.Length);
-          int size = Marshal.SizeOf(typeof(Header)); IntPtr place = Marshal.AllocHGlobal(size); Marshal.StructureToPtr(header, place, false);
-          waveOutPrepareHeader(player, place, size); waveOutWrite(player, place, size);
-          Interlocked.Add(ref written, sound.Length);
+          Say(player, line);
         }
         if (line == null) Environment.Exit(1);
         over = true;

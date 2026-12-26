@@ -66,6 +66,7 @@ export class CrewVoice {
     const child = (this.child = spawn(process.execPath, [this.worker, this.dir], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: this.env }));
     const gone = () => {
       if (this.child === child) this.child = null;
+      this.takeSpare()?.kill();
       for (const ear of this.ears.values()) ear({ error: 'The voice stopped.' });
     };
     child.on('error', gone);
@@ -77,8 +78,26 @@ export class CrewVoice {
       if (message.error && !message.id) this.broken = true;
       this.ears.get(message.id)?.(message);
     });
+    this.prepare();
     // Quitting CrewDraft does not wait for the voice. The worker sees that and ends.
     for (const one of [child, child.stdin, child.stdout]) one.unref();
+  }
+
+  /** The player of Windows starts slowly, so the next one is always ready. */
+  prepare() {
+    if (this.platform !== 'win32' || this.spare) return;
+    const spare = (this.spare = play(player(this.platform, this.env), { env: this.env }));
+    spare.on('error', () => {});
+    spare.on('exit', () => this.spare === spare && (this.spare = null));
+    spare.stdin.on('error', () => {});
+    for (const one of [spare, spare.stdin, spare.stdout]) one.unref();
+  }
+
+  takeSpare() {
+    const { spare } = this;
+    this.spare = null;
+    for (const one of [spare, spare?.stdin, spare?.stdout]) one?.ref();
+    return spare;
   }
 
   send(message) {
@@ -186,8 +205,8 @@ class Bars {
 
 /** One player that gets the sound bit by bit. */
 class Stream {
-  constructor({ platform, env }, onLevel) {
-    Object.assign(this, { platform, env, bars: new Bars(onLevel), heard: false });
+  constructor(crew, onLevel) {
+    Object.assign(this, { crew, platform: crew.platform, env: crew.env, bars: new Bars(onLevel), heard: false });
   }
 
   add(bytes) {
@@ -198,7 +217,8 @@ class Stream {
 
   start() {
     this.how = player(this.platform, this.env);
-    this.child = play(this.how, { env: this.env });
+    this.child = this.crew.takeSpare() ?? play(this.how, { env: this.env });
+    this.crew.prepare();
     this.child.stdin.on('error', () => {});
     this.over = new Promise((resolve) => {
       this.child.on('error', () => resolve(false));
